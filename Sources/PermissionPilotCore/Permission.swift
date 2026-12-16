@@ -72,7 +72,9 @@ extension Permission {
     /// ``PermissionManager`` or the wizard configuration.
     public var defaultInfo: PermissionInfo {
         PermissionInfo(
-            title: ppLocalized("permission.\(rawValue).title"),
+            title: usesOverrideList
+                ? ppLocalized("permission.accessibility.title.override")
+                : ppLocalized("permission.\(rawValue).title"),
             reason: ppLocalized("permission.\(rawValue).reason"),
             systemImage: systemImage
         )
@@ -186,6 +188,16 @@ extension Permission {
             return "NSRemindersUsageDescription"
         default:                 return nil
         }
+    }
+
+    /// macOS 27.3 moved ordinary apps out of the Accessibility list into
+    /// **System & App Protection Override**: no prompt, no on/off switch and no
+    /// drag and drop. The user adds the app with **+**, for chosen apps only or
+    /// for the whole Mac. The `Privacy_Accessibility` link opens the new list.
+    public var usesOverrideList: Bool {
+        guard self == .accessibility else { return false }
+        if #available(macOS 27.3, *) { return true }
+        return false
     }
 
     /// Whether the user can add this app to the permission's list **manually**

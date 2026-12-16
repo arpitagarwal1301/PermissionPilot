@@ -133,7 +133,8 @@ final class PermissionPilotTests: XCTestCase {
         // Proves the .strings lookup resolves against the module bundle — a missing
         // resource would return the key itself ("permission.camera.title").
         XCTAssertEqual(Permission.camera.defaultInfo.title, "Camera")
-        XCTAssertEqual(Permission.accessibility.defaultInfo.title, "Accessibility")
+        XCTAssertEqual(Permission.accessibility.defaultInfo.title,
+                       Permission.accessibility.usesOverrideList ? "System & App Protection Override" : "Accessibility")
         XCTAssertEqual(Permission.fullDiskAccess.defaultInfo.reason,
                        "Read files across your Mac that are normally protected.")
         for p in Permission.allCases {
@@ -434,5 +435,57 @@ final class PermissionPilotTests: XCTestCase {
         // Non-overridden permission falls back to the default.
         XCTAssertEqual(manager.info(for: .camera), Permission.camera.defaultInfo)
         manager.stopMonitoring()
+    }
+
+    // MARK: System & App Protection Override (macOS 27.3+)
+
+    func testFullControlNeedsPostingAccess() {
+        typealias D = PermissionDecision
+        // "Choose Apps" on 27.3: trusted, but no posting access.
+        XCTAssertEqual(D.accessibility(trusted: true, canPostEvents: false, needsFullControl: true), .denied)
+        XCTAssertEqual(D.accessibility(trusted: true, canPostEvents: true, needsFullControl: true), .granted)
+        XCTAssertEqual(D.accessibility(trusted: false, canPostEvents: true, needsFullControl: true), .denied)
+        // Apps that don't need it, and every macOS before 27.3: unchanged.
+        XCTAssertEqual(D.accessibility(trusted: true, canPostEvents: false, needsFullControl: false), .granted)
+        XCTAssertEqual(D.accessibility(trusted: false, canPostEvents: false, needsFullControl: false), .denied)
+    }
+
+    func testOverrideListIsOnlyForAccessibility() {
+        for permission in Permission.allCases where permission != .accessibility {
+            XCTAssertFalse(permission.usesOverrideList, "\(permission)")
+        }
+    }
+
+    @MainActor
+    func testChosenAppsOnlyOffersRelaunch() {
+        func suggested(limited: Bool) -> Bool {
+            PermissionManager(required: [.accessibility], statuses: [.accessibility: .denied],
+                              needsFullControl: true, isLimitedToChosenApps: limited).relaunchSuggested
+        }
+        XCTAssertTrue(suggested(limited: true))
+        XCTAssertFalse(suggested(limited: false))
+    }
+
+    /// The helper has no text field: if a click makes it key, the user's typing
+    /// in System Settings (or anywhere else) only beeps until it's closed.
+    @MainActor
+    func testHelperClickDoesNotTakeKeyboard() throws {
+        _ = NSApplication.shared
+        let manager = PermissionManager(required: [.accessibility], statuses: [.accessibility: .denied])
+        ManualAddHelper.show(manager: manager, permission: .accessibility, appName: "Acme")
+        defer { ManualAddHelper.close() }
+        let panel = try XCTUnwrap(NSApp.windows.first { $0 is NSPanel && $0.title == "Set up Acme" })
+        panel.layoutIfNeeded()
+
+        for y in stride(from: 20, to: panel.frame.height, by: 40) {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: 400, y: y), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                panel.sendEvent(event)
+            }
+            XCTAssertFalse(panel.isKeyWindow, "a click at y=\(y) took the keyboard")
+        }
     }
 }

@@ -40,6 +40,15 @@ public final class PermissionManager: ObservableObject {
     /// that prompt's button — UI should point the user at it.
     @Published public private(set) var systemPromptShowing: Permission?
 
+    /// Whether the app needs Accessibility for the whole Mac, e.g. for an event
+    /// tap. See `init`.
+    public let needsFullControl: Bool
+
+    /// macOS 27.3+: the app needs full control but the user allowed chosen apps
+    /// only (or has just allowed everything and the app needs a relaunch to see
+    /// it). ``status(for:)`` reports Accessibility as not granted meanwhile.
+    @Published public private(set) var isLimitedToChosenApps = false
+
     private let infoOverrides: [Permission: PermissionInfo]
     private let pollInterval: TimeInterval
     /// When `true`, statuses are fixed (preview/snapshot/test) and `refresh()`
@@ -54,11 +63,16 @@ public final class PermissionManager: ObservableObject {
     ///   - required: Permissions that must be granted to finish onboarding.
     ///   - optional: Skippable permissions, shown after the required ones.
     ///   - infoOverrides: Per-permission title/reason/icon overrides.
+    ///   - needsFullControl: Pass `true` if the app needs Accessibility for the
+    ///     whole Mac (event taps, posting events to any app). On macOS 27.3+
+    ///     Accessibility then counts as granted only with **Override System
+    ///     Protections**, not with **Choose Apps**. No effect before 27.3.
     ///   - pollInterval: Fallback re-check interval in seconds (default 2).
     public init(
         required: [Permission],
         optional: [Permission] = [],
         infoOverrides: [Permission: PermissionInfo] = [:],
+        needsFullControl: Bool = false,
         pollInterval: TimeInterval = 2.0
     ) {
         self.required = required
@@ -66,6 +80,7 @@ public final class PermissionManager: ObservableObject {
         self.optional = dedupedOptional
         self.allPermissions = required + dedupedOptional
         self.infoOverrides = infoOverrides
+        self.needsFullControl = needsFullControl
         self.pollInterval = pollInterval
         self.isStatic = false
         refresh()
@@ -78,13 +93,17 @@ public final class PermissionManager: ObservableObject {
         required: [Permission],
         optional: [Permission] = [],
         statuses: [Permission: PermissionStatus],
-        infoOverrides: [Permission: PermissionInfo] = [:]
+        infoOverrides: [Permission: PermissionInfo] = [:],
+        needsFullControl: Bool = false,
+        isLimitedToChosenApps: Bool = false
     ) {
         self.required = required
         let dedupedOptional = optional.filter { !required.contains($0) }
         self.optional = dedupedOptional
         self.allPermissions = required + dedupedOptional
         self.infoOverrides = infoOverrides
+        self.needsFullControl = needsFullControl
+        self.isLimitedToChosenApps = isLimitedToChosenApps
         self.pollInterval = 0
         self.isStatic = true
         self.statuses = statuses
@@ -139,7 +158,8 @@ public final class PermissionManager: ObservableObject {
     /// only applies after quit & reopen (Input Monitoring; pre-Sequoia Screen
     /// Recording), so the UI should surface a "Quit & Reopen" affordance.
     public var relaunchSuggested: Bool {
-        allPermissions.contains { $0.mayRequireRelaunch && status(for: $0) != .granted }
+        isLimitedToChosenApps
+            || allPermissions.contains { $0.mayRequireRelaunch && status(for: $0) != .granted }
     }
 
     /// Titles of permissions that may need a relaunch to take effect (ungranted).
@@ -157,7 +177,13 @@ public final class PermissionManager: ObservableObject {
         guard !isStatic else { return }
         var updated = statuses
         for permission in allPermissions {
-            updated[permission] = PermissionProbe.status(for: permission)
+            updated[permission] = detect(permission)
+        }
+        let limited = needsFullControl && allPermissions.contains(.accessibility)
+            && updated[.accessibility] != .granted
+            && PermissionProbe.accessibilityStatus() == .granted
+        if limited != isLimitedToChosenApps {
+            isLimitedToChosenApps = limited
         }
         if updated != statuses {
             statuses = updated
@@ -177,6 +203,12 @@ public final class PermissionManager: ObservableObject {
         }
     }
 
+    private func detect(_ permission: Permission) -> PermissionStatus {
+        permission == .accessibility && needsFullControl
+            ? PermissionProbe.fullControlStatus()
+            : PermissionProbe.status(for: permission)
+    }
+
     /// Requests `permission` — shows a system prompt where the OS allows, else
     /// opens the System Settings deep-link — then refreshes status.
     public func request(_ permission: Permission) {
@@ -191,7 +223,8 @@ public final class PermissionManager: ObservableObject {
         }) { [weak self] status in
             Task { @MainActor in
                 guard let self else { return }
-                self.statuses[permission] = status
+                // Accessibility comes from refresh(), which knows needsFullControl.
+                if permission != .accessibility { self.statuses[permission] = status }
                 self.refresh()
             }
         }

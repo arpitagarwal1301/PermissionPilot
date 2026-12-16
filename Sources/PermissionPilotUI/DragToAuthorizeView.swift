@@ -60,7 +60,9 @@ public struct DragToAuthorizeView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if permission.supportsManualAdd {
+            if permission.usesOverrideList {
+                overrideSteps
+            } else if permission.supportsManualAdd {
                 manualAddSteps
             } else if permission.canPromptInApp {
                 promptSteps
@@ -80,7 +82,9 @@ public struct DragToAuthorizeView: View {
     }
 
     private var subtitle: String {
-        if listedByRequest {
+        if permission.usesOverrideList {
+            return ppFormat("drag.subtitle.manualAdd", appName)
+        } else if listedByRequest {
             return ppFormat("drag.subtitle.listed", appName)
         } else if permission.supportsManualAdd {
             return ppFormat("drag.subtitle.manualAdd", appName)
@@ -92,7 +96,9 @@ public struct DragToAuthorizeView: View {
     }
 
     private var footerNote: String {
-        if listedByRequest {
+        if permission.usesOverrideList {
+            return ppFormat("override.footer", appName)
+        } else if listedByRequest {
             return ppFormat("drag.footer.listed", appName)
         } else if permission.supportsManualAdd {
             return ppLocalized("drag.footer.manualAdd")
@@ -139,6 +145,45 @@ public struct DragToAuthorizeView: View {
                 dragZone
                 Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
             }
+        }
+    }
+
+    /// macOS 27.3+: no prompt, no switch, and the list ignores a dropped app —
+    /// the user adds it with + and picks how much it may control.
+    @ViewBuilder
+    private var overrideSteps: some View {
+        if manager.isLimitedToChosenApps {
+            VStack(alignment: .leading, spacing: PPDesign.s8) {
+                Label(ppFormat("override.limited", appName), systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: PPDesign.s8) {
+                    Text(ppFormat("override.limited.relaunch", appName))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    if manager.relaunchAvailable {
+                        Button(ppLocalized("relaunch.button")) { manager.quitAndReopen() }
+                            .controlSize(.small)
+                    }
+                }
+            }
+            .padding(PPDesign.s12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.orange.opacity(0.16))
+            )
+        }
+        stepRow(1, ppFormat("drag.step.openList", permissionTitle)) {
+            Button(ppLocalized("action.openSettings")) { manager.openSettings(for: permission) }
+                .buttonStyle(.borderedProminent)
+                .applyingPermissionPilotTint(tint)
+        }
+        stepRow(2, ppFormat("override.step.add", appName)) {
+            Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
+        }
+        stepRow(3, ppLocalized(manager.needsFullControl ? "override.step.full" : "override.step.any")) {
+            EmptyView()
         }
     }
 

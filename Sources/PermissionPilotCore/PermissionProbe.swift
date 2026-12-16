@@ -53,6 +53,17 @@ enum PermissionProbe {
         AXIsProcessTrusted() ? .granted : .denied
     }
 
+    /// Accessibility for an app that must control the whole Mac. On macOS 27.3+
+    /// `AXIsProcessTrusted()` is also true when the user allowed chosen apps
+    /// only; an event tap can then be created but receives nothing (measured on
+    /// 27.3, 26C62). Posting access is the check that tells the two apart.
+    static func fullControlStatus() -> PermissionStatus {
+        PermissionDecision.accessibility(
+            trusted: AXIsProcessTrusted(),
+            canPostEvents: CGPreflightPostEventAccess(),
+            needsFullControl: Permission.accessibility.usesOverrideList)
+    }
+
     static func screenRecordingStatus() -> PermissionStatus {
         // CGPreflight may be process-cached; a mid-session grant can require a
         // relaunch before it reads true (see the type doc + mayRequireRelaunch).

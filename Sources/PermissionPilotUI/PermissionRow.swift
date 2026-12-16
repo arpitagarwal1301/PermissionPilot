@@ -30,7 +30,12 @@ public struct PermissionRow: View {
     }
 
     private var info: PermissionInfo { manager.info(for: permission) }
-    private var reason: String { reasonOverride ?? info.reason }
+    private var reason: String {
+        if permission == .accessibility, manager.isLimitedToChosenApps {
+            return ppFormat("override.limited", Bundle.main.permissionPilotAppName)
+        }
+        return reasonOverride ?? info.reason
+    }
     private var status: PermissionStatus { manager.status(for: permission) }
     private var isGranted: Bool { status == .granted }
     private var isComingSoon: Bool { !permission.isImplemented }

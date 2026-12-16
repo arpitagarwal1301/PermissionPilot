@@ -4,6 +4,8 @@
 
 /* MARK: Titles */
 "permission.accessibility.title" = "Accessibility";
+/* macOS 27.3+: the name of the list ordinary apps are in now. */
+"permission.accessibility.title.override" = "System & App Protection Override";
 "permission.screenRecording.title" = "Screen Recording";
 "permission.inputMonitoring.title" = "Input Monitoring";
 "permission.fullDiskAccess.title" = "Full Disk Access";

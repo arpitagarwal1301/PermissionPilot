@@ -91,6 +91,9 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         )
         panel.isFloatingPanel = true
         panel.level = .floating
+        // No text field in here: taking the keyboard would only make the user's
+        // typing beep until the panel is closed.
+        panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false      // NSPanel defaults to true — that's the bug we're fixing
         panel.isReleasedWhenClosed = false   // ARC owns it
         panel.titleVisibility = .hidden

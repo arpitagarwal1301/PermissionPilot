@@ -21,6 +21,16 @@ public enum PermissionStatus: String, Hashable, Sendable, CaseIterable {
 /// Pure decision helpers over a status map — kept free of side effects so they
 /// can be unit-tested without the live TCC database.
 public enum PermissionDecision {
+    /// Accessibility status from the two trust checks. `canPostEvents` only
+    /// matters when the app `needsFullControl` (see ``PermissionManager``).
+    static func accessibility(
+        trusted: Bool,
+        canPostEvents: Bool,
+        needsFullControl: Bool
+    ) -> PermissionStatus {
+        trusted && (canPostEvents || !needsFullControl) ? .granted : .denied
+    }
+
     /// Whether every permission in `permissions` is ``PermissionStatus/granted``
     /// in `statuses`. An empty list is vacuously granted.
     public static func allGranted(

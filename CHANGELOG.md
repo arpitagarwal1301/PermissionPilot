@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **macOS 27.3: System & App Protection Override.** macOS 27.3 moved ordinary
+  apps out of the Accessibility list. The helper now shows the new steps (+,
+  then how much to allow) instead of a switch and a drag icon that don't work
+  there. Earlier macOS versions keep the old steps.
+- `PermissionManager(needsFullControl: true)` for apps that control the whole
+  Mac, e.g. with an event tap. On macOS 27.3+, "Choose Apps" makes
+  `AXIsProcessTrusted()` true although the tap receives nothing; Accessibility
+  now counts as granted only with "Override System Protections", and the UI says
+  what to change (`isLimitedToChosenApps`). Off by default.
+
+### Fixed
+- **Clicking the floating helper took the keyboard**, so typing anywhere only
+  beeped until it was closed.
+
 ## [0.3.1] - 2026-09-29
 
 ### Fixed
