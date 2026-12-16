@@ -63,6 +63,7 @@
 "override.step.full" = "Choose Override System Protections, not Choose Apps. Click OK on each item, then Allow, and enter your password.";
 "override.step.any" = "Choose Override System Protections, or Choose Apps to allow only some.";
 "override.footer" = "Already in the list? Click ⓘ next to %@ and turn on Control Your Entire Mac and All Apps.";
+"override.subtitle.limited" = "One more change, so %@ can do its job.";
 "override.limited" = "%@ is limited to certain apps, which isn’t enough. Click ⓘ next to it and turn on Control Your Entire Mac and All Apps.";
 "override.limited.relaunch" = "Already on? Quit and reopen %@.";
 

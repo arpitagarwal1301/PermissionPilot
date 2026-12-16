@@ -48,6 +48,8 @@ public struct DragToAuthorizeView: View {
     /// dragging is the fallback. Full Disk Access has no such API.
     private var listedByRequest: Bool { permission.supportsManualAdd && permission.canPromptInApp }
 
+    private var isLimited: Bool { permission.usesOverrideList && manager.isLimitedToChosenApps }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: PPDesign.s16) {
             VStack(alignment: .leading, spacing: PPDesign.s4) {
@@ -70,19 +72,23 @@ public struct DragToAuthorizeView: View {
                 deepLinkSteps
             }
 
-            Divider()
+            if !isLimited {   // its banner says it all
+                Divider()
 
-            Label(footerNote, systemImage: "info.circle")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                Label(footerNote, systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(PPDesign.s20)
         .frame(width: 420)
     }
 
     private var subtitle: String {
-        if permission.usesOverrideList {
+        if isLimited {
+            return ppFormat("override.subtitle.limited", appName)
+        } else if permission.usesOverrideList {
             return ppFormat("drag.subtitle.manualAdd", appName)
         } else if listedByRequest {
             return ppFormat("drag.subtitle.listed", appName)
@@ -152,7 +158,7 @@ public struct DragToAuthorizeView: View {
     /// the user adds it with + and picks how much it may control.
     @ViewBuilder
     private var overrideSteps: some View {
-        if manager.isLimitedToChosenApps {
+        if isLimited {
             VStack(alignment: .leading, spacing: PPDesign.s8) {
                 Label(ppFormat("override.limited", appName), systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.medium))
@@ -173,18 +179,22 @@ public struct DragToAuthorizeView: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.orange.opacity(0.16))
             )
+            openOverrideList
+        } else {
+            stepRow(1, ppFormat("drag.step.openList", permissionTitle)) { openOverrideList }
+            stepRow(2, ppFormat("override.step.add", appName)) {
+                Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
+            }
+            stepRow(3, ppLocalized(manager.needsFullControl ? "override.step.full" : "override.step.any")) {
+                EmptyView()
+            }
         }
-        stepRow(1, ppFormat("drag.step.openList", permissionTitle)) {
-            Button(ppLocalized("action.openSettings")) { manager.openSettings(for: permission) }
-                .buttonStyle(.borderedProminent)
-                .applyingPermissionPilotTint(tint)
-        }
-        stepRow(2, ppFormat("override.step.add", appName)) {
-            Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
-        }
-        stepRow(3, ppLocalized(manager.needsFullControl ? "override.step.full" : "override.step.any")) {
-            EmptyView()
-        }
+    }
+
+    private var openOverrideList: some View {
+        Button(ppLocalized("action.openSettings")) { manager.openSettings(for: permission) }
+            .buttonStyle(.borderedProminent)
+            .applyingPermissionPilotTint(tint)
     }
 
     @ViewBuilder
