@@ -31,8 +31,8 @@ public struct PermissionRow: View {
 
     private var info: PermissionInfo { manager.info(for: permission) }
     private var reason: String {
-        if permission == .accessibility, manager.isLimitedToChosenApps {
-            return ppFormat("override.limited", Bundle.main.permissionPilotAppName)
+        if permission == .accessibility, let issue = manager.fullControlIssue {
+            return issue.message(appName: Bundle.main.permissionPilotAppName)
         }
         return reasonOverride ?? info.reason
     }

@@ -44,10 +44,11 @@ public final class PermissionManager: ObservableObject {
     /// tap. See `init`.
     public let needsFullControl: Bool
 
-    /// macOS 27.3+: the app needs full control but the user allowed chosen apps
-    /// only (or has just allowed everything and the app needs a relaunch to see
-    /// it). ``status(for:)`` reports Accessibility as not granted meanwhile.
-    @Published public private(set) var isLimitedToChosenApps = false
+    /// macOS 27.3+: the app is in the list but doesn't have the full control it
+    /// needs yet, and why. ``status(for:)`` reports Accessibility as not granted
+    /// meanwhile. `nil` when there's nothing to fix.
+    @Published public private(set) var fullControlIssue: FullControlIssue?
+    private var trustedAtLaunch: Bool?
 
     private let infoOverrides: [Permission: PermissionInfo]
     private let pollInterval: TimeInterval
@@ -95,7 +96,7 @@ public final class PermissionManager: ObservableObject {
         statuses: [Permission: PermissionStatus],
         infoOverrides: [Permission: PermissionInfo] = [:],
         needsFullControl: Bool = false,
-        isLimitedToChosenApps: Bool = false
+        fullControlIssue: FullControlIssue? = nil
     ) {
         self.required = required
         let dedupedOptional = optional.filter { !required.contains($0) }
@@ -103,7 +104,7 @@ public final class PermissionManager: ObservableObject {
         self.allPermissions = required + dedupedOptional
         self.infoOverrides = infoOverrides
         self.needsFullControl = needsFullControl
-        self.isLimitedToChosenApps = isLimitedToChosenApps
+        self.fullControlIssue = fullControlIssue
         self.pollInterval = 0
         self.isStatic = true
         self.statuses = statuses
@@ -158,7 +159,7 @@ public final class PermissionManager: ObservableObject {
     /// only applies after quit & reopen (Input Monitoring; pre-Sequoia Screen
     /// Recording), so the UI should surface a "Quit & Reopen" affordance.
     public var relaunchSuggested: Bool {
-        isLimitedToChosenApps
+        fullControlIssue != nil
             || allPermissions.contains { $0.mayRequireRelaunch && status(for: $0) != .granted }
     }
 
@@ -179,11 +180,13 @@ public final class PermissionManager: ObservableObject {
         for permission in allPermissions {
             updated[permission] = detect(permission)
         }
-        let limited = needsFullControl && allPermissions.contains(.accessibility)
-            && updated[.accessibility] != .granted
-            && PermissionProbe.accessibilityStatus() == .granted
-        if limited != isLimitedToChosenApps {
-            isLimitedToChosenApps = limited
+        if needsFullControl, let accessibility = updated[.accessibility] {
+            let trusted = PermissionProbe.accessibilityStatus() == .granted
+            let atLaunch = trustedAtLaunch ?? trusted
+            trustedAtLaunch = atLaunch
+            let issue = PermissionDecision.fullControlIssue(
+                trusted: trusted, status: accessibility, trustedAtLaunch: atLaunch)
+            if issue != fullControlIssue { fullControlIssue = issue }
         }
         if updated != statuses {
             statuses = updated

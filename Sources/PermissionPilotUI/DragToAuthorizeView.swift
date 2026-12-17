@@ -48,7 +48,7 @@ public struct DragToAuthorizeView: View {
     /// dragging is the fallback. Full Disk Access has no such API.
     private var listedByRequest: Bool { permission.supportsManualAdd && permission.canPromptInApp }
 
-    private var isLimited: Bool { permission.usesOverrideList && manager.isLimitedToChosenApps }
+    private var issue: FullControlIssue? { permission.usesOverrideList ? manager.fullControlIssue : nil }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: PPDesign.s16) {
@@ -72,7 +72,7 @@ public struct DragToAuthorizeView: View {
                 deepLinkSteps
             }
 
-            if !isLimited {   // its banner says it all
+            if issue == nil {   // its banner says it all
                 Divider()
 
                 Label(footerNote, systemImage: "info.circle")
@@ -86,7 +86,7 @@ public struct DragToAuthorizeView: View {
     }
 
     private var subtitle: String {
-        if isLimited {
+        if issue != nil {
             return ppFormat("override.subtitle.limited", appName)
         } else if permission.usesOverrideList {
             return ppFormat("drag.subtitle.manualAdd", appName)
@@ -158,15 +158,18 @@ public struct DragToAuthorizeView: View {
     /// the user adds it with + and picks how much it may control.
     @ViewBuilder
     private var overrideSteps: some View {
-        if isLimited {
+        if let issue {
             VStack(alignment: .leading, spacing: PPDesign.s8) {
-                Label(ppFormat("override.limited", appName), systemImage: "exclamationmark.triangle.fill")
+                Label(issue.message(appName: appName),
+                      systemImage: issue == .chosenAppsOnly ? "exclamationmark.triangle.fill" : "arrow.clockwise")
                     .font(.subheadline.weight(.medium))
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: PPDesign.s8) {
-                    Text(ppFormat("override.limited.relaunch", appName))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if issue == .chosenAppsOnly {
+                        Text(ppFormat("override.limited.relaunch", appName))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     if manager.relaunchAvailable {
                         Button(ppLocalized("relaunch.button")) { manager.quitAndReopen() }
                             .controlSize(.small)
@@ -179,7 +182,7 @@ public struct DragToAuthorizeView: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.orange.opacity(0.16))
             )
-            openOverrideList
+            if issue == .chosenAppsOnly { openOverrideList }
         } else {
             stepRow(1, ppFormat("drag.step.openList", permissionTitle)) { openOverrideList }
             stepRow(2, ppFormat("override.step.add", appName)) {
@@ -304,5 +307,14 @@ extension Bundle {
         (object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? (object(forInfoDictionaryKey: "CFBundleName") as? String)
             ?? ProcessInfo.processInfo.processName
+    }
+}
+
+extension FullControlIssue {
+    func message(appName: String) -> String {
+        switch self {
+        case .relaunchNeeded: return ppFormat("override.relaunch", appName)
+        case .chosenAppsOnly: return ppFormat("override.limited", appName)
+        }
     }
 }

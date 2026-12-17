@@ -15,7 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Mac, e.g. with an event tap. On macOS 27.3+, "Choose Apps" makes
   `AXIsProcessTrusted()` true although the tap receives nothing; Accessibility
   now counts as granted only with "Override System Protections", and the UI says
-  what to change (`isLimitedToChosenApps`). Off by default.
+  what to change (`fullControlIssue`). Off by default.
 
 ### Fixed
 - **Clicking the floating helper took the keyboard**, so typing anywhere only

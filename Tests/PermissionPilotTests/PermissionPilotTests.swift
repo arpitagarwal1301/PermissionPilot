@@ -457,14 +457,25 @@ final class PermissionPilotTests: XCTestCase {
         }
     }
 
+    func testRightAfterAGrantAsksForRelaunchNotAWarning() {
+        typealias D = PermissionDecision
+        // Just allowed: "Choose Apps" and full control look the same until relaunch.
+        XCTAssertEqual(D.fullControlIssue(trusted: true, status: .denied, trustedAtLaunch: false), .relaunchNeeded)
+        // Already trusted at launch and still not enough: chosen apps only.
+        XCTAssertEqual(D.fullControlIssue(trusted: true, status: .denied, trustedAtLaunch: true), .chosenAppsOnly)
+        XCTAssertNil(D.fullControlIssue(trusted: true, status: .granted, trustedAtLaunch: true))
+        XCTAssertNil(D.fullControlIssue(trusted: false, status: .denied, trustedAtLaunch: true))
+    }
+
     @MainActor
-    func testChosenAppsOnlyOffersRelaunch() {
-        func suggested(limited: Bool) -> Bool {
+    func testFullControlIssueOffersRelaunch() {
+        func suggested(_ issue: FullControlIssue?) -> Bool {
             PermissionManager(required: [.accessibility], statuses: [.accessibility: .denied],
-                              needsFullControl: true, isLimitedToChosenApps: limited).relaunchSuggested
+                              needsFullControl: true, fullControlIssue: issue).relaunchSuggested
         }
-        XCTAssertTrue(suggested(limited: true))
-        XCTAssertFalse(suggested(limited: false))
+        XCTAssertTrue(suggested(.chosenAppsOnly))
+        XCTAssertTrue(suggested(.relaunchNeeded))
+        XCTAssertFalse(suggested(nil))
     }
 
     /// Windows are whole points. Content asking for e.g. 342.5 made AppKit resize
