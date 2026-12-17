@@ -11,7 +11,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   apps out of the Accessibility list into one with no prompt, no switch and no
   drag and drop. The helper has a new guide for it: one step at a time, with
   pictures of the buttons to click, moving along with System Settings by itself
-  (Back and Next are there too). Earlier macOS versions keep the old steps.
+  (Back and Next appear if it doesn't). If the user opens the Choose Apps list
+  by mistake, it says so before anything is allowed. Earlier macOS versions keep
+  the old steps.
 - An app that needs full control gets macOS' long red warning. The user now sees
   **what's coming before it appears**, and next to it what your app does with
   each of its lines: `PermissionManager(fullControlExplanation:)`.

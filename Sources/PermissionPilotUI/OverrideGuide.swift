@@ -20,6 +20,8 @@ struct OverrideGuide: View {
     @Binding var step: OverrideStep
     /// System Settings isn't open (any more): offer to open it.
     var settingsMissing = false
+    /// Show Back and Next: nothing moves this along, or it hasn't for a while.
+    var offersNavigation = true
     /// The user read the intro and wants to go on.
     var onStart: () -> Void = {}
 
@@ -36,15 +38,12 @@ struct OverrideGuide: View {
             case .relaunchNeeded: reopen
             case .chosenAppsOnly: remove
             case nil:
-                if step == .intro {
-                    intro
-                } else {
+                switch step {
+                case .intro:     intro
+                case .wrongList: wrongList
+                case .add, .choose, .approve:
                     progress
-                    switch step {
-                    case .intro, .add: add
-                    case .choose:      choose
-                    case .approve:     approve
-                    }
+                    if step == .add { add } else if step == .choose { choose } else { approve }
                     navigation
                 }
             }
@@ -64,10 +63,12 @@ struct OverrideGuide: View {
                 .font(.title2.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
             warningPicture
-            Text([ppLocalized("override.intro.why"), explanation?.purpose].compactMap { $0 }.joined(separator: " "))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: PPDesign.s4) {
+                Text(ppLocalized("override.intro.why")).foregroundStyle(.secondary)
+                if let purpose = explanation?.purpose { Text(purpose).fontWeight(.medium) }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
         VStack(alignment: .leading, spacing: PPDesign.s8) {
@@ -138,22 +139,15 @@ struct OverrideGuide: View {
 
     @ViewBuilder
     private var add: some View {
-        title(ppLocalized("override.add.title"))
+        title(ppFormat("override.add.title", appName))
         scene {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach([150, 110], id: \.self) { width in
-                    Capsule().fill(Color.primary.opacity(0.18)).frame(width: width, height: 7).padding(.vertical, 11)
-                    Divider()
-                }
-                listButtons(marked: "plus").padding(.top, PPDesign.s12)
+            VStack(alignment: .leading, spacing: PPDesign.s12) {
+                placeholderRow(150)
+                click(1, "override.add.plus") { listButtons(marked: "plus") }
+                Divider()
+                click(2, "override.add.pick") { appRow.macControl(Color.primary.opacity(0.14)).marked(accent) }
             }
         }
-        HStack(spacing: PPDesign.s8) {
-            Text(ppLocalized("override.add.pick")).foregroundStyle(.secondary)
-            appIcon(22)
-            Text(appName).fontWeight(.semibold).lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -245,13 +239,19 @@ struct OverrideGuide: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Quiet on purpose: the steps normally follow System Settings by themselves.
+    @ViewBuilder
     private var navigation: some View {
-        HStack {
-            if step != .add { stepButton("override.back", by: -1) }
-            Spacer()
-            if settingsMissing { settingsButton }
-            if step != .approve { stepButton("override.next", by: 1) }
+        if offersNavigation || settingsMissing {
+            HStack {
+                if offersNavigation, step != .add { stepButton("override.back", by: -1) }
+                Spacer()
+                if settingsMissing { settingsButton }
+                if offersNavigation, step != .approve { stepButton("override.next", by: 1) }
+            }
+        } else {
+            Text(ppLocalized("override.auto"))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -282,26 +282,43 @@ struct OverrideGuide: View {
         }
     }
 
+    /// Choose Apps was allowed: there's no way to change it but to start over.
     @ViewBuilder
     private var remove: some View {
         VStack(alignment: .leading, spacing: PPDesign.s4) {
-            title(ppLocalized("override.remove.title"))
-            detail(ppFormat("override.remove.why", appName))
+            title(ppFormat("override.remove.title", appName))
+            detail(ppLocalized("override.remove.why"))
         }
         scene {
             VStack(alignment: .leading, spacing: PPDesign.s12) {
-                HStack(spacing: PPDesign.s8) {
-                    appIcon(22)
-                    Text(appName).lineLimit(1)
-                    Spacer()
+                click(1, "override.remove.select") { appRow.macControl(Color.blue.opacity(0.5)).marked(accent) }
+                Divider()
+                click(2, "override.remove.minus") { listButtons(marked: "minus") }
+                Divider()
+                click(3, "override.remove.password") {
+                    Image(systemName: "lock.fill").frame(width: 32, height: 32)
+                        .macControl(Color.primary.opacity(0.14))
+                        .padding(3)
                 }
-                .padding(6)
-                .macControl(Color.blue.opacity(0.45))
-                listButtons(marked: "minus")
             }
         }
-        detail(ppFormat("override.remove.step", appName))
+        detail(ppLocalized("override.remove.next"))
         if settingsMissing { settingsButton }
+    }
+
+    /// Caught in time: the Choose Apps list is open, but nothing is allowed yet.
+    @ViewBuilder
+    private var wrongList: some View {
+        VStack(alignment: .leading, spacing: PPDesign.s4) {
+            title(ppLocalized("override.wrong.title"))
+            detail(ppFormat("override.wrong.why", appName))
+        }
+        scene {
+            click(nil, "override.wrong.done") {
+                Text(ppLocalized("override.mac.done")).foregroundStyle(.white).macButton(.blue).marked(accent)
+            }
+        }
+        detail(ppLocalized("override.wrong.next"))
     }
 
     // MARK: Pieces
@@ -319,6 +336,42 @@ struct OverrideGuide: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// One click, in order: number, what to do, and a picture of the control.
+    private func click<Control: View>(_ number: Int?, _ key: String,
+                                      @ViewBuilder _ control: () -> Control) -> some View {
+        HStack(spacing: PPDesign.s12) {
+            if let number {
+                Text(verbatim: "\(number)")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(HelperButtonStyle.textColor(on: NSColor(accent)))
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(accent))
+            }
+            Text(ppLocalized(key)).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: PPDesign.s8)
+            control()
+        }
+    }
+
+    private func placeholderRow(_ width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Capsule().fill(Color.primary.opacity(0.18)).frame(width: width, height: 7)
+            Divider()
+        }
+    }
+
+    /// The app as the list and the menu show it.
+    private var appRow: some View {
+        HStack(spacing: 6) {
+            appIcon(22)
+            Text(appName).lineLimit(1).truncationMode(.middle)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(maxWidth: 190)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     private var arrow: some View {
         Image(systemName: "arrow.right")
             .font(.subheadline.weight(.semibold))
@@ -334,7 +387,7 @@ struct OverrideGuide: View {
     }
 
     /// Apple's controls, on a panel of their own. They look clickable, so a click
-    /// brings System Settings forward. Hidden from VoiceOver: the text says it.
+    /// brings System Settings forward.
     private func scene<Picture: View>(@ViewBuilder _ picture: () -> Picture) -> some View {
         picture()
             .padding(PPDesign.s12)
@@ -342,7 +395,7 @@ struct OverrideGuide: View {
             .sceneBackground()
             .contentShape(Rectangle())
             .onTapGesture(perform: openSettings)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .combine)
     }
 
     private func openSettings() { manager.openSettings(for: .accessibility) }

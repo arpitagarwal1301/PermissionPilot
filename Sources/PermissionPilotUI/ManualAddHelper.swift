@@ -38,6 +38,7 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
     private var stepTimer: Timer?
     private var stepTracker = OverrideStepTracker()
     private var ticksWithoutSettings = 0
+    private var ticksOnStep = 0
 
     // MARK: Public API
 
@@ -144,6 +145,9 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         panel.hidesOnDeactivate = false      // NSPanel defaults to true — that's the bug we're fixing
         panel.isReleasedWhenClosed = false   // ARC owns it
         panel.titleVisibility = .hidden
+        for button in [NSWindow.ButtonType.miniaturizeButton, .zoomButton] {
+            panel.standardWindowButton(button)?.isHidden = true   // they do nothing here
+        }
         panel.titlebarAppearsTransparent = true
         panel.isMovableByWindowBackground = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -331,6 +335,7 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         stepTimer?.invalidate()
         stepTracker = OverrideStepTracker()
         ticksWithoutSettings = 0
+        ticksOnStep = 0
         guard model.permission.usesOverrideList else { return }
         stepTimer = Timer.scheduledTimer(timeInterval: 0.3, target: self,
                                          selector: #selector(stepTick), userInfo: nil, repeats: true)
@@ -345,7 +350,15 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
 
         guard let main = Self.mainWindow(of: windows) else { return }
         let sheets = windows.filter { $0 != main }.map(\.size)
-        if let step = stepTracker.update(.showing(sheets: sheets)) { model.step = step }
+        var seen = OverrideStep.showing(sheets: sheets)
+        // Fine for an app that doesn't need the whole Mac.
+        if seen == .wrongList, !manager.needsFullControl { seen = nil }
+        let step = model.step
+        if let next = stepTracker.update(seen) { model.step = next }
+        // Back and Next only clutter the guide while it moves along by itself.
+        ticksOnStep = step == model.step ? ticksOnStep + 1 : 0
+        let stuck = ticksOnStep > 50
+        if model.offersNavigation != stuck { model.offersNavigation = stuck }
     }
 
     /// Sheets are windows of their own, and narrower.
@@ -388,6 +401,7 @@ extension ManualAddHelper {
         /// Where the user is in ``OverrideGuide``.
         @Published var step = OverrideStep.add
         @Published var settingsMissing = false
+        @Published var offersNavigation = false
         var onStart: () -> Void = {}
         let appURL: URL
         let appName: String
@@ -416,6 +430,7 @@ extension ManualAddHelper {
                         if model.permission.usesOverrideList {
                             OverrideGuide(manager: manager, appURL: model.appURL, appName: model.appName,
                                           step: $model.step, settingsMissing: model.settingsMissing,
+                                          offersNavigation: model.offersNavigation,
                                           onStart: model.onStart)
                         } else {
                             DragToAuthorizeView(manager: manager, permission: model.permission,

@@ -61,6 +61,8 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
         window.delegate = self
         window.center()
         self.window = window
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appWillTerminate), name: NSApplication.willTerminateNotification, object: nil)
 
         // Next to System Settings there's no room for both: while the helper is
         // up, the wizard steps aside, and comes back when the helper is done.
@@ -117,6 +119,13 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
         if OnboardingPresenter.active === self {
             OnboardingPresenter.active = nil
         }
+    }
+
+    /// Quitting closes every window. That's not the user closing setup: when the
+    /// app reopens for a permission, setup has to go on where it was.
+    @objc private func appWillTerminate() {
+        window?.delegate = nil
+        ManualAddHelper.onVisibilityChange = nil
     }
 
     // MARK: NSWindowDelegate

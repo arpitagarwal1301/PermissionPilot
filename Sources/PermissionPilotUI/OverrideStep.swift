@@ -10,17 +10,19 @@ enum OverrideStep: Int {
     case choose
     /// The red warning, then the password.
     case approve
+    /// In the Choose Apps list, which isn't enough. Nothing is allowed yet.
+    case wrongList
 
     /// The step that System Settings' open sheets belong to; `nil` if they don't
     /// tell. Window sizes are public, their titles would need Screen Recording.
-    /// Measured on 27.3 (26C62): the choice is 540×338, the red warning as wide
-    /// and over 700 tall, the password 261×322, the Choose Apps list about 465
-    /// wide. If Apple changes them, the Back and Next buttons still work.
+    /// Measured on 27.3 (26C62): the choice is 540×338, the red warning 540×795,
+    /// the Choose Apps list 460×343. The password (260×321) comes on top of any
+    /// of them, so it says nothing. If Apple changes them, Back and Next still work.
     static func showing(sheets: [CGSize]) -> OverrideStep? {
         if sheets.isEmpty { return .add }
         for sheet in sheets {
             if (500...600).contains(sheet.width) { return sheet.height < 500 ? .choose : .approve }
-            if sheet.width < 320 { return .approve }
+            if (400..<500).contains(sheet.width) { return .wrongList }
         }
         return nil
     }

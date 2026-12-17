@@ -503,9 +503,13 @@ final class PermissionPilotTests: XCTestCase {
         // Sizes measured on 27.3 (26C62).
         XCTAssertEqual(step(), .add)
         XCTAssertEqual(step(CGSize(width: 540, height: 338)), .choose)
-        XCTAssertEqual(step(CGSize(width: 540, height: 780)), .approve)
-        XCTAssertEqual(step(CGSize(width: 261, height: 322)), .approve, "password")
-        XCTAssertNil(step(CGSize(width: 466, height: 345)), "Choose Apps list: stay where we are")
+        XCTAssertEqual(step(CGSize(width: 540, height: 795)), .approve)
+        XCTAssertEqual(step(CGSize(width: 460, height: 343)), .wrongList)
+        // The password comes on top of either; it showed the wrong one.
+        let password = CGSize(width: 260, height: 273)
+        XCTAssertEqual(step(password, CGSize(width: 460, height: 343)), .wrongList)
+        XCTAssertEqual(step(password, CGSize(width: 540, height: 795)), .approve)
+        XCTAssertNil(step(password), "stay where we are")
 
         let main = CGRect(x: 206, y: 90, width: 740, height: 859)
         XCTAssertEqual(ManualAddHelper.mainWindow(of: [CGRect(x: 306, y: 90, width: 540, height: 900), main]), main)
@@ -560,15 +564,25 @@ final class PermissionPilotTests: XCTestCase {
     }
 
     @MainActor
-    func testSetupIsUnderWayUntilClosed() {
+    func testSetupIsUnderWayUntilClosed() throws {
         _ = NSApplication.shared
         defer { OnboardingState.isUnderWay = false }
         let manager = PermissionManager(required: [.inputMonitoring], statuses: [.inputMonitoring: .denied])
         let presenter = OnboardingPresenter.present(
             manager: manager, configuration: OnboardingConfiguration(appName: "Acme"))
-        XCTAssertTrue(OnboardingState.isUnderWay, "survives the app reopening")
+        XCTAssertTrue(OnboardingState.isUnderWay)
         presenter.close()
         XCTAssertFalse(OnboardingState.isUnderWay)
+
+        // Quitting closes the windows too, after this notification. Setup must
+        // go on when the app reopens, or its last step never shows.
+        let quitting = OnboardingPresenter.present(
+            manager: manager, configuration: OnboardingConfiguration(appName: "Acme Quit"))
+        let window = try XCTUnwrap(NSApp.windows.first { $0.title == "Acme Quit" })
+        NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: NSApp)
+        window.close()
+        XCTAssertTrue(OnboardingState.isUnderWay)
+        quitting.close()
     }
 
     /// The setup window covered System Settings; it steps aside for the helper
