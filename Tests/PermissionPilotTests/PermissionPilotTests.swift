@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import AVFoundation
 import CoreLocation
 import Contacts
@@ -133,7 +134,8 @@ final class PermissionPilotTests: XCTestCase {
         // Proves the .strings lookup resolves against the module bundle — a missing
         // resource would return the key itself ("permission.camera.title").
         XCTAssertEqual(Permission.camera.defaultInfo.title, "Camera")
-        XCTAssertEqual(Permission.accessibility.defaultInfo.title, "Accessibility")
+        XCTAssertEqual(Permission.accessibility.defaultInfo.title,
+                       Permission.accessibility.usesOverrideList ? "System & App Protection Override" : "Accessibility")
         XCTAssertEqual(Permission.fullDiskAccess.defaultInfo.reason,
                        "Read files across your Mac that are normally protected.")
         for p in Permission.allCases {
@@ -397,7 +399,7 @@ final class PermissionPilotTests: XCTestCase {
                               W(id: 17742, layer: 24, ownerName: "MenuBarAgent"),
                               W(id: 15176, layer: 0, ownerName: "Google Chrome"),
                               W(id: 10, layer: 0, ownerName: "System Settings"),
-                              W(id: 12, layer: 3, ownerName: "Wardlume")]).isEmpty)
+                              W(id: 12, layer: 3, ownerName: "Acme")]).isEmpty)
         // …and with the prompt among them, only the prompt is picked.
         XCTAssertEqual(detect([W(id: 17491, layer: 24, ownerName: "Window Server"),
                                W(id: 19680, layer: 0, ownerName: "universalAccessAuthWarn")]), [19680])
@@ -434,5 +436,222 @@ final class PermissionPilotTests: XCTestCase {
         // Non-overridden permission falls back to the default.
         XCTAssertEqual(manager.info(for: .camera), Permission.camera.defaultInfo)
         manager.stopMonitoring()
+    }
+
+    // MARK: System & App Protection Override (macOS 27.3+)
+
+    func testFullControlNeedsPostingAccess() {
+        typealias D = PermissionDecision
+        // "Choose Apps" on 27.3: trusted, but no posting access.
+        XCTAssertEqual(D.accessibility(trusted: true, canPostEvents: false, needsFullControl: true), .denied)
+        XCTAssertEqual(D.accessibility(trusted: true, canPostEvents: true, needsFullControl: true), .granted)
+        XCTAssertEqual(D.accessibility(trusted: false, canPostEvents: true, needsFullControl: true), .denied)
+        // Apps that don't need it, and every macOS before 27.3: unchanged.
+        XCTAssertEqual(D.accessibility(trusted: true, canPostEvents: false, needsFullControl: false), .granted)
+        XCTAssertEqual(D.accessibility(trusted: false, canPostEvents: false, needsFullControl: false), .denied)
+    }
+
+    func testOverrideListIsOnlyForAccessibility() {
+        for permission in Permission.allCases where permission != .accessibility {
+            XCTAssertFalse(permission.usesOverrideList, "\(permission)")
+        }
+    }
+
+    func testRightAfterAGrantAsksForRelaunchNotAWarning() {
+        typealias D = PermissionDecision
+        // Just allowed: "Choose Apps" and full control look the same until relaunch.
+        XCTAssertEqual(D.fullControlIssue(trusted: true, status: .denied, trustedSinceLaunch: false), .relaunchNeeded)
+        // Trusted ever since launch and still not enough: chosen apps only.
+        XCTAssertEqual(D.fullControlIssue(trusted: true, status: .denied, trustedSinceLaunch: true), .chosenAppsOnly)
+        XCTAssertNil(D.fullControlIssue(trusted: true, status: .granted, trustedSinceLaunch: true))
+        XCTAssertNil(D.fullControlIssue(trusted: false, status: .denied, trustedSinceLaunch: true))
+    }
+
+    @MainActor
+    func testRelaunchIsOfferedOnlyWhenItCanHelp() {
+        func suggested(_ issue: FullControlIssue?) -> Bool {
+            PermissionManager(required: [.accessibility], statuses: [.accessibility: .denied],
+                              needsFullControl: true, fullControlIssue: issue).relaunchSuggested
+        }
+        XCTAssertTrue(suggested(.relaunchNeeded))
+        XCTAssertFalse(suggested(.chosenAppsOnly), "reopening doesn't fix Choose Apps")
+        XCTAssertFalse(suggested(nil))
+    }
+
+    @MainActor
+    func testInputMonitoringComesWithFullControl() {
+        func comes(_ accessibility: PermissionStatus, _ input: PermissionStatus = .denied, full: Bool = true,
+                   _ permission: Permission = .inputMonitoring) -> Bool {
+            PermissionManager(required: [.accessibility, .inputMonitoring], optional: [.screenRecording],
+                              statuses: [.accessibility: accessibility, .inputMonitoring: input],
+                              needsFullControl: full).comesWithAccessibility(permission)
+        }
+        XCTAssertEqual(comes(.denied), Permission.accessibility.usesOverrideList, "macOS 27.3+ only")
+        XCTAssertFalse(comes(.granted), "didn't come along: has to be allowed by itself")
+        XCTAssertFalse(comes(.denied, .granted))
+        XCTAssertFalse(comes(.denied, full: false))
+        XCTAssertFalse(comes(.denied, .denied, full: true, .screenRecording))
+    }
+
+    func testButtonTextReadsOnItsFill() {
+        XCTAssertEqual(HelperButtonStyle.textColor(on: NSColor(srgbRed: 0.2, green: 0.79, blue: 0.56, alpha: 1)), .black)
+        XCTAssertEqual(HelperButtonStyle.textColor(on: NSColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1)), .white)
+    }
+
+    func testShortcutIsShownAsSeparateKeys() {
+        func caps(_ keys: String) -> [String] { OnboardingConfiguration.Shortcut(keys: keys, title: "").keyCaps }
+        XCTAssertEqual(caps("⇧⌘L"), ["⇧", "⌘", "L"])
+        XCTAssertEqual(caps("⌃⌥F5"), ["⌃", "⌥", "F5"])
+        XCTAssertEqual(caps("Space"), ["Space"])
+    }
+
+    func testOverrideStepFollowsSettingsSheets() {
+        func step(_ sheets: CGSize...) -> OverrideStep? { .showing(sheets: sheets) }
+        // Sizes measured on 27.3 (26C62).
+        XCTAssertEqual(step(), .add)
+        XCTAssertEqual(step(CGSize(width: 540, height: 338)), .choose)
+        XCTAssertEqual(step(CGSize(width: 540, height: 795)), .approve)
+        XCTAssertEqual(step(CGSize(width: 460, height: 343)), .wrongList)
+        // The password comes on top of either; it showed the wrong one.
+        let password = CGSize(width: 260, height: 273)
+        XCTAssertEqual(step(password, CGSize(width: 460, height: 343)), .wrongList)
+        XCTAssertEqual(step(password, CGSize(width: 540, height: 795)), .approve)
+        XCTAssertNil(step(password), "stay where we are")
+
+        let main = CGRect(x: 206, y: 90, width: 740, height: 859)
+        XCTAssertEqual(ManualAddHelper.mainWindow(of: [CGRect(x: 306, y: 90, width: 540, height: 900), main]), main)
+        XCTAssertNil(ManualAddHelper.mainWindow(of: []))
+    }
+
+    func testOverrideStepTrackerMovesOnlyWhenSettled() {
+        var tracker = OverrideStepTracker()
+        func feed(_ seen: OverrideStep?, _ times: Int) -> [OverrideStep] {
+            (0..<times).compactMap { _ in tracker.update(seen) }
+        }
+        XCTAssertEqual(feed(.add, 10), [], "already there: Next must not be undone")
+        XCTAssertEqual(feed(.choose, 1), [], "still animating")
+        XCTAssertEqual(feed(.choose, 5), [.choose], "once")
+        XCTAssertEqual(feed(.add, 3), [], "between two sheets")
+        XCTAssertEqual(feed(.approve, 2), [.approve])
+        XCTAssertEqual(feed(nil, 10), [])
+        XCTAssertEqual(feed(.add, 6), [.add], "canceled")
+    }
+
+    /// The red warning must not come as a surprise: System Settings opens only
+    /// after the user read about it, and asking again doesn't start over.
+    @MainActor
+    func testRedWarningIsAnnouncedFirst() {
+        _ = NSApplication.shared
+        func firstStep(full: Bool, issue: FullControlIssue? = nil) -> OverrideStep? {
+            let manager = PermissionManager(required: [.accessibility, .inputMonitoring],
+                                            statuses: [.accessibility: .denied, .inputMonitoring: .denied],
+                                            needsFullControl: full, fullControlIssue: issue)
+            ManualAddHelper.request(.accessibility, manager: manager, appName: "Acme")
+            defer { ManualAddHelper.close() }
+            let step = ManualAddHelper.currentStep
+            if step == .intro {
+                ManualAddHelper.startCurrent()
+                XCTAssertEqual(ManualAddHelper.currentStep, .add)
+                ManualAddHelper.request(.accessibility, manager: manager, appName: "Acme")
+                XCTAssertEqual(ManualAddHelper.currentStep, .add)
+            }
+            return step
+        }
+        XCTAssertEqual(firstStep(full: true), Permission.accessibility.usesOverrideList ? .intro : .add)
+        XCTAssertEqual(firstStep(full: true, issue: .chosenAppsOnly), .add)
+        XCTAssertEqual(firstStep(full: false), .add)
+    }
+
+    @MainActor
+    func testSetupContinuesWhereItWas() {
+        XCTAssertEqual(OnboardingPresenter.initialStep(allGranted: false, started: false, underWay: false), .welcome)
+        XCTAssertEqual(OnboardingPresenter.initialStep(allGranted: false, started: true, underWay: true), .permissions)
+        XCTAssertEqual(OnboardingPresenter.initialStep(allGranted: true, started: true, underWay: true), .done)
+        XCTAssertEqual(OnboardingPresenter.initialStep(allGranted: true, started: true, underWay: false), .welcome)
+    }
+
+    @MainActor
+    func testSetupIsUnderWayUntilClosed() throws {
+        _ = NSApplication.shared
+        defer { OnboardingState.isUnderWay = false }
+        let manager = PermissionManager(required: [.inputMonitoring], statuses: [.inputMonitoring: .denied])
+        let presenter = OnboardingPresenter.present(
+            manager: manager, configuration: OnboardingConfiguration(appName: "Acme"))
+        XCTAssertTrue(OnboardingState.isUnderWay)
+        presenter.close()
+        XCTAssertFalse(OnboardingState.isUnderWay)
+
+        // Quitting closes the windows too, after this notification. Setup must
+        // go on when the app reopens, or its last step never shows.
+        let quitting = OnboardingPresenter.present(
+            manager: manager, configuration: OnboardingConfiguration(appName: "Acme Quit"))
+        let window = try XCTUnwrap(NSApp.windows.first { $0.title == "Acme Quit" })
+        NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: NSApp)
+        window.close()
+        XCTAssertTrue(OnboardingState.isUnderWay)
+        quitting.close()
+    }
+
+    /// The setup window covered System Settings; it steps aside for the helper
+    /// and has to come back however the helper goes away.
+    @MainActor
+    func testSetupWindowStepsAsideForHelper() throws {
+        _ = NSApplication.shared
+        let manager = PermissionManager(required: [.inputMonitoring], statuses: [.inputMonitoring: .denied])
+        let presenter = OnboardingPresenter.present(
+            manager: manager, configuration: OnboardingConfiguration(appName: "Acme"))
+        defer { presenter.close() }
+        let window = try XCTUnwrap(NSApp.windows.first { !($0 is NSPanel) && $0.title == "Acme" })
+        XCTAssertTrue(window.isVisible)
+
+        ManualAddHelper.show(manager: manager, permission: .inputMonitoring, appName: "Acme")
+        XCTAssertFalse(window.isVisible)
+        ManualAddHelper.close()
+        XCTAssertTrue(window.isVisible)
+
+        // Closed with its own close button.
+        ManualAddHelper.show(manager: manager, permission: .inputMonitoring, appName: "Acme")
+        try XCTUnwrap(NSApp.windows.first { $0 is NSPanel && $0.title == "Set up Acme" && $0.isVisible }).performClose(nil)
+        XCTAssertTrue(window.isVisible)
+
+        // Closing setup closes the helper and doesn't bring the window back.
+        ManualAddHelper.show(manager: manager, permission: .inputMonitoring, appName: "Acme")
+        presenter.close()
+        XCTAssertFalse(ManualAddHelper.isShowing)
+        XCTAssertFalse(window.isVisible)
+    }
+
+    /// Windows are whole points. Content asking for e.g. 342.5 made AppKit resize
+    /// the helper between 342 and 343 until it threw and the host app crashed.
+    @MainActor
+    func testHelperContentIsWholePoints() throws {
+        guard #available(macOS 13.0, *) else { throw XCTSkip("sized once before macOS 13") }
+        _ = NSApplication.shared
+        let content = Color.clear.frame(width: 420, height: 342.5).wholePointHeight()
+        XCTAssertEqual(NSHostingController(rootView: content).sizeThatFits(in: CGSize(width: 420, height: 1000)),
+                       CGSize(width: 420, height: 343))
+    }
+
+    /// The helper has no text field: if a click makes it key, the user's typing
+    /// in System Settings (or anywhere else) only beeps until it's closed.
+    @MainActor
+    func testHelperClickDoesNotTakeKeyboard() throws {
+        _ = NSApplication.shared
+        let manager = PermissionManager(required: [.accessibility], statuses: [.accessibility: .denied])
+        ManualAddHelper.show(manager: manager, permission: .accessibility, appName: "Acme")
+        defer { ManualAddHelper.close() }
+        let panel = try XCTUnwrap(NSApp.windows.first { $0 is NSPanel && $0.title == "Set up Acme" })
+        panel.layoutIfNeeded()
+
+        for y in stride(from: 20, to: panel.frame.height, by: 40) {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: 400, y: y), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                panel.sendEvent(event)
+            }
+            XCTAssertFalse(panel.isKeyWindow, "a click at y=\(y) took the keyboard")
+        }
     }
 }

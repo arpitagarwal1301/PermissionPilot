@@ -2,10 +2,12 @@
 
 /* MARK: Shared states & actions */
 "state.granted" = "Granted";
+"state.included" = "Included above";
 "state.notEnabled" = "Not enabled";
 "state.unavailable" = "Status unavailable";
 "state.comingSoon" = "Coming soon";
 "action.enable" = "Enable";
+"action.fix" = "Fix";
 "action.enable.named" = "Enable %@";
 "action.openSettings" = "Open System Settings";
 "action.revealInFinder" = "Reveal in Finder";
@@ -58,7 +60,57 @@
 "drag.alreadyDenied" = "Already denied?";
 "drag.deepLink.hint" = "Then switch %1$@ on in the %2$@ list.";
 
+/* MARK: System & App Protection Override (macOS 27.3+) — button names as macOS shows them */
+"override.mac.override" = "Override System Protections";
+"override.mac.chooseApps" = "Choose Apps";
+"override.intro.title" = "Next, Apple shows a red warning";
+"override.intro.why" = "It looks scary, but it’s the same for every app that needs this permission.";
+"override.intro.undo" = "You can take it back anytime";
+"override.intro.start" = "I’m Ready, Open System Settings";
+"override.step" = "Step %1$d of %2$d";
+"override.back" = "Back";
+"override.next" = "Next";
+"override.auto" = "The next step appears by itself.";
+"override.add.title" = "Add %@ to the list";
+"override.add.plus" = "Click +";
+"override.add.pick" = "Pick it in the menu";
+"override.choose.title" = "Pick the left button";
+"override.choose.why" = "Choose Apps looks like the default, but %@ can’t work with it.";
+"override.choose.can" = "Works";
+"override.choose.cannot" = "Not enough";
+"override.choose.anyTitle" = "Choose how much to allow";
+"override.choose.any" = "Override System Protections allows the whole Mac, Choose Apps only the apps you pick.";
+"override.approve.title" = "This red screen is normal";
+"override.approve.why" = "Apple shows it for every app that needs this permission. Here’s what %@ does with each line:";
+"override.approve.plain" = "Apple shows it for every app that needs this permission.";
+"override.approve.photos" = "Hidden and deleted photos";
+"override.approve.browsing" = "Browsing history and websites";
+"override.approve.control" = "Control your Mac";
+"override.approve.monitoring" = "Read and monitor everything";
+"override.approve.notUsed" = "Not used";
+"override.approve.turn" = "Your turn";
+"override.mac.everyOK" = "Every OK";
+"override.mac.allow" = "Allow";
+"override.mac.password" = "Password";
+"override.remove.title" = "Remove %@, then add it again";
+"override.remove.why" = "It was added with Choose Apps, which isn’t enough.";
+"override.remove.select" = "Select it in the list";
+"override.remove.minus" = "Click −";
+"override.remove.password" = "Enter your password";
+"override.remove.next" = "Then we’ll add it again, with the right button.";
+"override.wrong.title" = "Not this list";
+"override.wrong.why" = "This is Choose Apps, and %@ can’t work with it. Nothing has changed yet.";
+"override.wrong.done" = "Don’t add an app, click Done";
+"override.wrong.next" = "Then we’ll pick the other button.";
+"override.mac.done" = "Done";
+"override.reopen.title" = "Almost done";
+"override.reopen.auto" = "%@ is reopening to finish…";
+"override.reopen.now" = "Reopen Now";
+"override.relaunch" = "Almost done. Quit and reopen %@ to finish.";
+"override.limited" = "Choose Apps was picked, so %@ can’t work yet. Click Fix to change it.";
+
 /* MARK: Manual-add helper panel */
 "helper.windowTitle" = "Set up %@";
 "helper.granted" = "%1$@ has %2$@ — you’re all set.";
+"helper.alreadyOn" = "Switched it on already?";
 "helper.returnToApp" = "Back to %@";

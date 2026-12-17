@@ -53,6 +53,17 @@ enum PermissionProbe {
         AXIsProcessTrusted() ? .granted : .denied
     }
 
+    /// Accessibility for an app that must control the whole Mac. On macOS 27.3+
+    /// `AXIsProcessTrusted()` is also true when the user allowed chosen apps
+    /// only; an event tap can then be created but receives nothing (measured on
+    /// 27.3, 26C62). Posting access is the check that tells the two apart.
+    static func fullControlStatus() -> PermissionStatus {
+        PermissionDecision.accessibility(
+            trusted: AXIsProcessTrusted(),
+            canPostEvents: CGPreflightPostEventAccess(),
+            needsFullControl: Permission.accessibility.usesOverrideList)
+    }
+
     static func screenRecordingStatus() -> PermissionStatus {
         // CGPreflight may be process-cached; a mid-session grant can require a
         // relaunch before it reads true (see the type doc + mayRequireRelaunch).
@@ -147,6 +158,12 @@ enum PermissionProbe {
         let firstThisLaunch = requestedThisLaunch.insert(permission).inserted
 
         switch permission {
+        case .accessibility where permission.usesOverrideList:
+            // macOS 27.3+: never prompts, so there's nothing to wait for.
+            if !AXIsProcessTrusted() { listAsRecentlyRequested() }
+            SystemSettingsLink.open(permission)
+            completion(accessibilityStatus())
+
         case .accessibility:
             // Prompts at most once per launch (and usually only once per app).
             let baseline = SystemPromptWatch.baseline()
@@ -190,6 +207,17 @@ enum PermissionProbe {
             SystemSettingsLink.open(permission)
             completion(status(for: permission))
         }
+    }
+
+    /// macOS 27.3+: lists the app under **+ → Recently Requested** in System &
+    /// App Protection Override, so the user doesn't have to look for it.
+    ///
+    /// Shows nothing itself. The Accessibility request can't do this for a
+    /// sandboxed app: the sandbox blocks its message to
+    /// `com.apple.universalaccessAuthWarn`, while this one goes through `tccd`
+    /// (both measured on 27.3, 26C62). macOS handles it once per launch.
+    static func listAsRecentlyRequested() {
+        _ = CGRequestPostEventAccess()
     }
 
     /// Returns `true` when the permission's **mandatory** Info.plist usage string is

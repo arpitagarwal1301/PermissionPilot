@@ -91,7 +91,7 @@ integration testing is what hardened the sandbox-safe relaunch in v0.2.0.
 Swift Package Manager:
 
 ```swift
-.package(url: "https://github.com/arpitagarwal1301/PermissionPilot.git", from: "0.3.1")
+.package(url: "https://github.com/arpitagarwal1301/PermissionPilot.git", from: "0.3.2")
 ```
 
 Depend on **`PermissionPilot`** for the full wizard (it re-exports the other two).
@@ -135,6 +135,39 @@ config.tint             = .indigo // accent; icon and per-permission reasons too
 > Already have your own onboarding and just want the live permission UI? Skip the
 > wizard entirely and drop `PermissionsView(manager:)` / `PermissionChecklist(manager:)`
 > straight into your views.
+
+<details>
+<summary><b>Apps that control the whole Mac (macOS 27.3+)</b></summary>
+
+With an event tap, or if you post events to any app, pass `needsFullControl`.
+Since macOS 27.3 the user can allow Accessibility for a few chosen apps only,
+which makes `AXIsProcessTrusted()` true while your tap receives nothing.
+
+macOS also shows a long red warning first. The helper tells the user about it
+before it appears, then shows what *your* app does next to each line. All the
+text about your app comes from you, so say only what's true; anything you leave
+out reads "Not used".
+
+```swift
+let permissions = PermissionManager(
+    required: [.accessibility],
+    needsFullControl: true,
+    fullControlExplanation: FullControlExplanation(
+        purpose: "YourApp uses it only to move your windows.",
+        control: "Only to move windows",
+        facts: ["Never records what you type"]
+    )
+)
+
+// Your own Enable button (the wizard and checklist do this already):
+ManualAddHelper.request(.accessibility, manager: permissions)
+
+// The app reopens itself to confirm the grant. At launch, let setup finish:
+if OnboardingState.isUnderWay {
+    PermissionPilot.presentOnboarding(manager: permissions, configuration: config)
+}
+```
+</details>
 
 <details>
 <summary><b>Components &amp; engine only</b></summary>

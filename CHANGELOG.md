@@ -6,6 +6,57 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-17
+
+### Added
+- **macOS 27.3: System & App Protection Override.** macOS 27.3 moved ordinary
+  apps out of the Accessibility list into one with no prompt, no switch and no
+  drag and drop. The helper has a new guide for it: one step at a time, with
+  pictures of the buttons to click, moving along with System Settings by itself
+  (Back and Next appear if it doesn't). If the user opens the Choose Apps list
+  by mistake, it says so before anything is allowed. Earlier macOS versions keep
+  the old steps.
+- An app that needs full control gets macOS' long red warning. The user now sees
+  **what's coming before it appears**, and next to it what your app does with
+  each of its lines: `PermissionManager(fullControlExplanation:)`.
+- `ManualAddHelper.request(_:manager:…)`: what an **Enable** button should do,
+  in one call. It requests the permission and shows the helper, or the notice
+  about the red warning first.
+- The welcome screen can show short points with icons instead of a long text
+  (`OnboardingConfiguration.welcomePoints`), and the done screen shortcuts and
+  its own button title (`doneShortcuts`, `doneButtonTitle`).
+  `OnboardingState.isUnderWay` tells an app that reopened for a permission to
+  present the wizard once more, for its last step.
+- The app is now listed under **+ → Recently Requested** there, also when it's
+  sandboxed, so the user doesn't have to look for it.
+- `PermissionManager.comesWithAccessibility(_:)`: with full control, macOS 27.3+
+  turns on Input Monitoring together with Accessibility, so the checklist shows
+  it as "Included above" until then instead of asking for it separately.
+- `PermissionManager(needsFullControl: true)` for apps that control the whole
+  Mac, e.g. with an event tap. On macOS 27.3+, "Choose Apps" makes
+  `AXIsProcessTrusted()` true although the tap receives nothing; Accessibility
+  now counts as granted only with "Override System Protections", and the UI says
+  what to change (`fullControlIssue`). macOS confirms a grant only to a freshly
+  launched app, so while the helper is open **the app reopens itself** after
+  one. Off by default.
+
+### Changed
+- The setup window steps aside while the helper is open, instead of covering
+  System Settings, and comes back afterwards. Reopened in the middle of setup,
+  it continues at the checklist, not at Welcome.
+- "Quit & Reopen" is offered only after the user was sent to allow a permission
+  that needs it, not from the start.
+
+### Fixed
+- **The helper's buttons looked disabled.** macOS draws standard buttons gray in
+  a window that isn't key, which the helper never is. They now draw themselves
+  in the host's tint.
+- **Clicking the floating helper took the keyboard**, so typing anywhere only
+  beeped until it was closed.
+- **The floating helper could crash the host app.** When its text needed a
+  half-point height (which depends on the app's name and the permission), AppKit
+  resized the panel back and forth until it threw. It now asks for whole points.
+
 ## [0.3.1] - 2026-09-29
 
 ### Fixed
@@ -151,7 +202,8 @@ Initial release.
 - Three composable products (`PermissionPilotCore`, `PermissionPilotUI`,
   `PermissionPilot`); **zero third-party dependencies**.
 
-[Unreleased]: https://github.com/arpitagarwal1301/PermissionPilot/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/arpitagarwal1301/PermissionPilot/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/arpitagarwal1301/PermissionPilot/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/arpitagarwal1301/PermissionPilot/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/arpitagarwal1301/PermissionPilot/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/arpitagarwal1301/PermissionPilot/compare/v0.1.0...v0.2.0

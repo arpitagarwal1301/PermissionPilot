@@ -40,6 +40,22 @@ public final class PermissionManager: ObservableObject {
     /// that prompt's button — UI should point the user at it.
     @Published public private(set) var systemPromptShowing: Permission?
 
+    /// Whether the app needs Accessibility for the whole Mac, e.g. for an event
+    /// tap. See `init`.
+    public let needsFullControl: Bool
+
+    /// What the app does with full control, shown before and next to macOS' red
+    /// warning. See `init`.
+    public let fullControlExplanation: FullControlExplanation?
+
+    /// macOS 27.3+: the app is in the list but doesn't have the full control it
+    /// needs yet, and why. ``status(for:)`` reports Accessibility as not granted
+    /// meanwhile. `nil` when there's nothing to fix.
+    @Published public private(set) var fullControlIssue: FullControlIssue?
+    private var trustedSinceLaunch: Bool?
+    /// Permissions requested in this run; see ``relaunchSuggested``.
+    @Published private var requested: Set<Permission> = []
+
     private let infoOverrides: [Permission: PermissionInfo]
     private let pollInterval: TimeInterval
     /// When `true`, statuses are fixed (preview/snapshot/test) and `refresh()`
@@ -54,11 +70,20 @@ public final class PermissionManager: ObservableObject {
     ///   - required: Permissions that must be granted to finish onboarding.
     ///   - optional: Skippable permissions, shown after the required ones.
     ///   - infoOverrides: Per-permission title/reason/icon overrides.
+    ///   - needsFullControl: Pass `true` if the app needs Accessibility for the
+    ///     whole Mac (event taps, posting events to any app). On macOS 27.3+
+    ///     Accessibility then counts as granted only with **Override System
+    ///     Protections**, not with **Choose Apps**. No effect before 27.3.
+    ///   - fullControlExplanation: What your app really does with full control.
+    ///     macOS 27.3+ shows a long red warning about what it *could* do; the
+    ///     helper puts your answers next to it. `nil` leaves them out.
     ///   - pollInterval: Fallback re-check interval in seconds (default 2).
     public init(
         required: [Permission],
         optional: [Permission] = [],
         infoOverrides: [Permission: PermissionInfo] = [:],
+        needsFullControl: Bool = false,
+        fullControlExplanation: FullControlExplanation? = nil,
         pollInterval: TimeInterval = 2.0
     ) {
         self.required = required
@@ -66,6 +91,8 @@ public final class PermissionManager: ObservableObject {
         self.optional = dedupedOptional
         self.allPermissions = required + dedupedOptional
         self.infoOverrides = infoOverrides
+        self.needsFullControl = needsFullControl
+        self.fullControlExplanation = fullControlExplanation
         self.pollInterval = pollInterval
         self.isStatic = false
         refresh()
@@ -78,13 +105,19 @@ public final class PermissionManager: ObservableObject {
         required: [Permission],
         optional: [Permission] = [],
         statuses: [Permission: PermissionStatus],
-        infoOverrides: [Permission: PermissionInfo] = [:]
+        infoOverrides: [Permission: PermissionInfo] = [:],
+        needsFullControl: Bool = false,
+        fullControlExplanation: FullControlExplanation? = nil,
+        fullControlIssue: FullControlIssue? = nil
     ) {
         self.required = required
         let dedupedOptional = optional.filter { !required.contains($0) }
         self.optional = dedupedOptional
         self.allPermissions = required + dedupedOptional
         self.infoOverrides = infoOverrides
+        self.needsFullControl = needsFullControl
+        self.fullControlExplanation = fullControlExplanation
+        self.fullControlIssue = fullControlIssue
         self.pollInterval = 0
         self.isStatic = true
         self.statuses = statuses
@@ -135,18 +168,35 @@ public final class PermissionManager: ObservableObject {
         allPermissions.contains { $0.mayRequireRelaunch && status(for: $0) == .granted }
     }
 
-    /// Whether a relaunch-requiring permission is still ungranted — its grant
-    /// only applies after quit & reopen (Input Monitoring; pre-Sequoia Screen
-    /// Recording), so the UI should surface a "Quit & Reopen" affordance.
+    /// Whether a relaunch may be all that's missing: the user was sent to allow a
+    /// permission whose grant only applies after quit & reopen (Input Monitoring;
+    /// pre-Sequoia Screen Recording), and it still reads as not granted. The UI
+    /// should surface a "Quit & Reopen" affordance then, not before.
     public var relaunchSuggested: Bool {
-        allPermissions.contains { $0.mayRequireRelaunch && status(for: $0) != .granted }
+        fullControlIssue == .relaunchNeeded || allPermissions.contains(where: relaunchPending)
     }
 
     /// Titles of permissions that may need a relaunch to take effect (ungranted).
     public var relaunchPendingTitles: [String] {
         allPermissions
-            .filter { $0.mayRequireRelaunch && status(for: $0) != .granted }
+            .filter(relaunchPending)
             .map { info(for: $0).title }
+    }
+
+    private func relaunchPending(_ permission: Permission) -> Bool {
+        permission.mayRequireRelaunch && status(for: permission) != .granted
+            && (isStatic || requested.contains(permission))
+    }
+
+    /// Whether `permission` arrives with Accessibility, so the user should allow
+    /// that first: on macOS 27.3+, **Override System Protections** also turns on
+    /// Input Monitoring, unless it was asked for and left off before (measured on
+    /// 26C62, twice). `false` once Accessibility is granted, so a permission that
+    /// didn't come along can still be allowed by itself.
+    public func comesWithAccessibility(_ permission: Permission) -> Bool {
+        permission == .inputMonitoring && status(for: permission) != .granted
+            && needsFullControl && Permission.accessibility.usesOverrideList
+            && allPermissions.contains(.accessibility) && status(for: .accessibility) != .granted
     }
 
     // MARK: Actions
@@ -157,7 +207,20 @@ public final class PermissionManager: ObservableObject {
         guard !isStatic else { return }
         var updated = statuses
         for permission in allPermissions {
-            updated[permission] = PermissionProbe.status(for: permission)
+            updated[permission] = detect(permission)
+        }
+        if needsFullControl, let accessibility = updated[.accessibility] {
+            let trusted = PermissionProbe.accessibilityStatus() == .granted
+            let sinceLaunch = trusted && (trustedSinceLaunch ?? true)
+            trustedSinceLaunch = sinceLaunch
+            let issue = PermissionDecision.fullControlIssue(
+                trusted: trusted, status: accessibility, trustedSinceLaunch: sinceLaunch)
+            if issue != fullControlIssue {
+                // Limited access was removed, to be added again with full
+                // control: put the app back under + → Recently Requested.
+                if issue == nil, accessibility != .granted { PermissionProbe.listAsRecentlyRequested() }
+                fullControlIssue = issue
+            }
         }
         if updated != statuses {
             statuses = updated
@@ -177,10 +240,17 @@ public final class PermissionManager: ObservableObject {
         }
     }
 
+    private func detect(_ permission: Permission) -> PermissionStatus {
+        permission == .accessibility && needsFullControl
+            ? PermissionProbe.fullControlStatus()
+            : PermissionProbe.status(for: permission)
+    }
+
     /// Requests `permission` — shows a system prompt where the OS allows, else
     /// opens the System Settings deep-link — then refreshes status.
     public func request(_ permission: Permission) {
         guard !isStatic else { return }
+        requested.insert(permission)
         PermissionProbe.request(permission, promptEvents: { [weak self] showing in
             guard let self else { return }
             if showing {
@@ -191,7 +261,8 @@ public final class PermissionManager: ObservableObject {
         }) { [weak self] status in
             Task { @MainActor in
                 guard let self else { return }
-                self.statuses[permission] = status
+                // Accessibility comes from refresh(), which knows needsFullControl.
+                if permission != .accessibility { self.statuses[permission] = status }
                 self.refresh()
             }
         }

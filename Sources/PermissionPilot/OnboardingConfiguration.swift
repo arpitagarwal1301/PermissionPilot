@@ -14,11 +14,47 @@ public struct OnboardingConfiguration {
     public var welcomeHeadline: String?
     /// Welcome subtitle. Defaults to a one-line "needs a few permissions" line.
     public var welcomeSubtitle: String?
+    /// Up to three short points under the subtitle, each with an icon: quicker to
+    /// read than a longer subtitle. Empty (default) shows none.
+    public var welcomePoints: [Point]
+
+    /// An SF Symbol and a few words.
+    public struct Point: Hashable, Sendable {
+        public var systemImage: String
+        public var title: String
+        public init(systemImage: String, title: String) {
+            self.systemImage = systemImage
+            self.title = title
+        }
+    }
 
     /// Done-screen title. Defaults to "You're all set".
     public var doneTitle: String
     /// Done-screen subtitle. Defaults to an "everything it needs" line.
     public var doneSubtitle: String?
+
+    /// Keyboard shortcuts worth knowing, shown on the done screen.
+    public var doneShortcuts: [Shortcut]
+    /// The done screen's button, e.g. "Open Acme" if `onFinish` does that.
+    /// Defaults to "Finish".
+    public var doneButtonTitle: String?
+
+    /// A keyboard shortcut and what it does, e.g. "⌘⇧N" and "New window".
+    public struct Shortcut: Hashable, Sendable {
+        public var keys: String
+        public var title: String
+        public init(keys: String, title: String) {
+            self.keys = keys
+            self.title = title
+        }
+
+        /// "⇧⌘F5" → "⇧", "⌘", "F5".
+        var keyCaps: [String] {
+            let modifiers = keys.prefix { "⌃⌥⇧⌘".contains($0) }
+            let key = String(keys.dropFirst(modifiers.count))
+            return modifiers.map(String.init) + (key.isEmpty ? [] : [key])
+        }
+    }
 
     /// Optional accent override. `nil` follows the system accent.
     public var tint: Color?
@@ -48,8 +84,11 @@ public struct OnboardingConfiguration {
         appIcon: Image? = nil,
         welcomeHeadline: String? = nil,
         welcomeSubtitle: String? = nil,
+        welcomePoints: [Point] = [],
         doneTitle: String? = nil,
         doneSubtitle: String? = nil,
+        doneShortcuts: [Shortcut] = [],
+        doneButtonTitle: String? = nil,
         tint: Color? = nil,
         reasons: [Permission: String] = [:],
         showsScreenRecordingPrewarning: Bool = true,
@@ -61,8 +100,11 @@ public struct OnboardingConfiguration {
         self.appIcon = appIcon
         self.welcomeHeadline = welcomeHeadline
         self.welcomeSubtitle = welcomeSubtitle
+        self.welcomePoints = welcomePoints
         self.doneTitle = doneTitle ?? ppLocalized("onboarding.done.title")
         self.doneSubtitle = doneSubtitle
+        self.doneShortcuts = doneShortcuts
+        self.doneButtonTitle = doneButtonTitle
         self.tint = tint
         self.reasons = reasons
         self.showsScreenRecordingPrewarning = showsScreenRecordingPrewarning

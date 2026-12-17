@@ -8,7 +8,8 @@ import PermissionPilotCore
 /// - **Manual-add panes** (Accessibility, Screen Recording, Input Monitoring,
 ///   Full Disk Access): open the list — which also adds the app to it where
 ///   macOS allows — then switch it on; drag the app icon in, or use **+**, if
-///   it isn't listed.
+///   it isn't listed. Accessibility on macOS 27.3+ works differently and has
+///   its own guide, ``OverrideGuide``.
 /// - **Prompt-based** (Camera, Microphone): request access via the system prompt;
 ///   the app only appears in that list after it responds.
 ///
@@ -23,6 +24,7 @@ public struct DragToAuthorizeView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
+    @State private var step = OverrideStep.add
 
     /// - Parameters:
     ///   - manager: The permission engine (used for the Settings deep-link + title).
@@ -49,6 +51,14 @@ public struct DragToAuthorizeView: View {
     private var listedByRequest: Bool { permission.supportsManualAdd && permission.canPromptInApp }
 
     public var body: some View {
+        if permission.usesOverrideList {
+            OverrideGuide(manager: manager, appURL: appURL, appName: appName, step: $step)
+        } else {
+            guide
+        }
+    }
+
+    private var guide: some View {
         VStack(alignment: .leading, spacing: PPDesign.s16) {
             VStack(alignment: .leading, spacing: PPDesign.s4) {
                 Text(ppFormat("drag.title", appName, permissionTitle))
@@ -130,14 +140,14 @@ public struct DragToAuthorizeView: View {
             // For Full Disk Access it simply opens the pane. Disabled while that
             // prompt is up: opening the pane from here would strand it.
             Button(ppLocalized("action.openSettings")) { manager.request(permission) }
-                .buttonStyle(.borderedProminent)
-                .applyingPermissionPilotTint(tint)
+                .buttonStyle(HelperButtonStyle(tint: tint))
                 .disabled(manager.systemPromptShowing == permission)
         }
         stepRow(2, ppFormat(listedByRequest ? "drag.step.dragFallback" : "drag.step.drag", appName)) {
             HStack(alignment: .center, spacing: PPDesign.s16) {
                 dragZone
                 Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
+                    .buttonStyle(HelperButtonStyle(isPrimary: false))
             }
         }
     }
@@ -146,10 +156,7 @@ public struct DragToAuthorizeView: View {
     private var promptSteps: some View {
         VStack(alignment: .leading, spacing: PPDesign.s8) {
             Button(ppLocalized("action.allowAccess")) { manager.request(permission) }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .applyingPermissionPilotTint(tint)
+                .buttonStyle(HelperButtonStyle(tint: tint))
             HStack(spacing: 4) {
                 Text(ppLocalized("drag.alreadyDenied"))
                     .font(.footnote)
@@ -167,10 +174,7 @@ public struct DragToAuthorizeView: View {
     private var deepLinkSteps: some View {
         VStack(alignment: .leading, spacing: PPDesign.s8) {
             Button(ppLocalized("action.openSettings")) { manager.openSettings(for: permission) }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .applyingPermissionPilotTint(tint)
+                .buttonStyle(HelperButtonStyle(tint: tint))
             Text(ppFormat("drag.deepLink.hint", appName, permissionTitle))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
