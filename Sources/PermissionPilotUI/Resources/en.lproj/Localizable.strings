@@ -68,7 +68,9 @@
 "override.add.plus" = "Click + and pick %@";
 "override.add.full" = "Pick the left button, not Choose Apps";
 "override.add.any" = "Click Override System Protections, or Choose Apps to allow only some";
-"override.add.approve" = "Click OK, then Allow, and enter your password";
+"override.add.approve" = "Click every OK, then Allow";
+"override.assure.title" = "The red warning is expected";
+"override.assure.why" = "macOS shows it for every app that needs this. It lists what’s possible, not what %@ does:";
 "override.add.note" = "%@ reopens by itself when you’re done.";
 "override.reopen.title" = "Almost done";
 "override.reopen.auto" = "%@ is reopening to finish…";

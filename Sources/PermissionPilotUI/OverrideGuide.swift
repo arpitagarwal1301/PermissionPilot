@@ -65,6 +65,7 @@ struct OverrideGuide: View {
                 }
             }
             card(3, ppLocalized("override.add.approve")) { EmptyView() }
+            if manager.needsFullControl, !manager.fullControlAssurances.isEmpty { assurances }
         }
         settingsButton
         if reopensItself {
@@ -143,6 +144,33 @@ struct OverrideGuide: View {
         }
         .padding(PPDesign.s12)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
+    }
+
+    /// macOS' last dialog lists everything the app could do, in red. True, but it
+    /// can't say what the app does do: that's up to the host.
+    private var assurances: some View {
+        VStack(alignment: .leading, spacing: PPDesign.s8) {
+            Label(ppLocalized("override.assure.title"), systemImage: "checkmark.shield.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(accent)
+            Text(ppFormat("override.assure.why", appName))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            ForEach(manager.fullControlAssurances, id: \.self) { fact in
+                HStack(alignment: .firstTextBaseline, spacing: PPDesign.s8) {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(accent)
+                        .accessibilityHidden(true)
+                    Text(fact).font(.subheadline)
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(PPDesign.s12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(accent.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(accent.opacity(0.35)))
     }
 
     private var settingsButton: some View {

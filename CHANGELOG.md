@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   macOS versions keep the old steps.
 - The app is now listed under **+ → Recently Requested** there, also when it's
   sandboxed, so the user doesn't have to look for it.
+- `PermissionManager(fullControlAssurances:)`: the host's own facts about what it
+  does with full control, shown next to macOS' long red warning.
 - `PermissionManager.comesWithAccessibility(_:)`: with full control, macOS 27.3+
   turns on Input Monitoring together with Accessibility, so the checklist shows
   it as "Included above" until then instead of asking for it separately.
