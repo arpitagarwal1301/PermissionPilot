@@ -39,7 +39,7 @@ public struct OnboardingConfiguration {
     /// Defaults to "Finish".
     public var doneButtonTitle: String?
 
-    /// A keyboard shortcut and what it does, e.g. "⌘⇧L" and "Start".
+    /// A keyboard shortcut and what it does, e.g. "⌘⇧N" and "New window".
     public struct Shortcut: Hashable, Sendable {
         public var keys: String
         public var title: String

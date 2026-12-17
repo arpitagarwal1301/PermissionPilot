@@ -399,7 +399,7 @@ final class PermissionPilotTests: XCTestCase {
                               W(id: 17742, layer: 24, ownerName: "MenuBarAgent"),
                               W(id: 15176, layer: 0, ownerName: "Google Chrome"),
                               W(id: 10, layer: 0, ownerName: "System Settings"),
-                              W(id: 12, layer: 3, ownerName: "Wardlume")]).isEmpty)
+                              W(id: 12, layer: 3, ownerName: "Acme")]).isEmpty)
         // …and with the prompt among them, only the prompt is picked.
         XCTAssertEqual(detect([W(id: 17491, layer: 24, ownerName: "Window Server"),
                                W(id: 19680, layer: 0, ownerName: "universalAccessAuthWarn")]), [19680])
