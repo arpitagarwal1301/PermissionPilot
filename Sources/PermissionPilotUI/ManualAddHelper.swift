@@ -295,6 +295,7 @@ extension ManualAddHelper {
             }
             .padding(.top, PPDesign.s8) // clear the transparent title bar's close button
             .permissionPilotTint(model.tint)
+            .wholePointHeight()
         }
 
         private var grantedView: some View {
@@ -312,5 +313,33 @@ extension ManualAddHelper {
             .padding(PPDesign.s24)
             .frame(width: 420)
         }
+    }
+}
+
+// MARK: - Whole-point sizing
+
+extension View {
+    /// The panel follows its content's preferred size (macOS 13+), but a window
+    /// is whole points: content asking for 342.5 makes AppKit flip it between
+    /// 342 and 343 until it throws ("more Update Constraints passes…").
+    @ViewBuilder
+    func wholePointHeight() -> some View {
+        if #available(macOS 13.0, *) {
+            WholePointHeight { self }
+        } else {
+            self   // sized once, not continuously
+        }
+    }
+}
+
+@available(macOS 13.0, *)
+private struct WholePointHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(proposal) ?? .zero
+        return CGSize(width: size.width, height: size.height.rounded(.up))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: proposal)
     }
 }

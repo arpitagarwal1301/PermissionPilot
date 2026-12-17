@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import AVFoundation
 import CoreLocation
 import Contacts
@@ -464,6 +465,17 @@ final class PermissionPilotTests: XCTestCase {
         }
         XCTAssertTrue(suggested(limited: true))
         XCTAssertFalse(suggested(limited: false))
+    }
+
+    /// Windows are whole points. Content asking for e.g. 342.5 made AppKit resize
+    /// the helper between 342 and 343 until it threw and the host app crashed.
+    @MainActor
+    func testHelperContentIsWholePoints() throws {
+        guard #available(macOS 13.0, *) else { throw XCTSkip("sized once before macOS 13") }
+        _ = NSApplication.shared
+        let content = Color.clear.frame(width: 420, height: 342.5).wholePointHeight()
+        XCTAssertEqual(NSHostingController(rootView: content).sizeThatFits(in: CGSize(width: 420, height: 1000)),
+                       CGSize(width: 420, height: 343))
     }
 
     /// The helper has no text field: if a click makes it key, the user's typing

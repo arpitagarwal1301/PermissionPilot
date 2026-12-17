@@ -20,6 +20,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - **Clicking the floating helper took the keyboard**, so typing anywhere only
   beeped until it was closed.
+- **The floating helper could crash the host app.** When its text needed a
+  half-point height (which depends on the app's name and the permission), AppKit
+  resized the panel back and forth until it threw. It now asks for whole points.
 
 ## [0.3.1] - 2026-09-29
 
