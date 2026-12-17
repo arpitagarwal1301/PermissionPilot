@@ -31,14 +31,18 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
     }
 
     private func show(manager: PermissionManager, configuration: OnboardingConfiguration) {
-        // Already under way (e.g. the app just reopened after a grant): go
-        // straight back to the checklist, not to Welcome.
-        let started = !manager.allRequiredGranted
-            && (manager.grantedCount() > 0 || manager.fullControlIssue != nil)
-        let root = OnboardingView(manager: manager, configuration: configuration,
-                                  initialStep: started ? .permissions : .welcome) { [weak self] in
-            self?.handleFinish()
-        }
+        let root = OnboardingView(
+            manager: manager, configuration: configuration,
+            initialStep: Self.initialStep(
+                allGranted: manager.allRequiredGranted,
+                started: manager.grantedCount() > 0 || manager.fullControlIssue != nil,
+                underWay: OnboardingState.isUnderWay),
+            onFinish: { [weak self] in self?.handleFinish() },
+            onDoneAction: { [weak self] in
+                self?.close()
+                configuration.doneAction?.handler()
+            })
+        OnboardingState.isUnderWay = true
         let hosting = NSHostingController(rootView: root)
         let window = NSWindow(contentViewController: hosting)
         // ARC owns `window` via the strong property; disable AppKit's
@@ -77,6 +81,13 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Already under way (e.g. the app just reopened after a grant): go straight
+    /// to the checklist or, if that was the last one, to the end.
+    static func initialStep(allGranted: Bool, started: Bool, underWay: Bool) -> OnboardingView.Step {
+        if allGranted { return underWay ? .done : .welcome }
+        return started ? .permissions : .welcome
+    }
+
     private func handleFinish() {
         let callback = onFinish
         close()
@@ -97,6 +108,7 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
 
     /// Closes the wizard window and releases the presenter.
     public func close() {
+        if window != nil { OnboardingState.isUnderWay = false }
         ManualAddHelper.onVisibilityChange = nil
         ManualAddHelper.close()
         window?.delegate = nil
@@ -110,6 +122,7 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
     // MARK: NSWindowDelegate
 
     public func windowWillClose(_ notification: Notification) {
+        OnboardingState.isUnderWay = false
         ManualAddHelper.onVisibilityChange = nil
         ManualAddHelper.close()
         window = nil

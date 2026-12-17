@@ -32,6 +32,7 @@ public struct OnboardingView: View {
     @ObservedObject private var manager: PermissionManager
     private let configuration: OnboardingConfiguration
     private let onFinish: () -> Void
+    private let onDoneAction: (() -> Void)?
 
     @State private var step: Step
     @Environment(\.colorScheme) private var scheme
@@ -43,9 +44,23 @@ public struct OnboardingView: View {
         initialStep: Step = .welcome,
         onFinish: @escaping () -> Void = {}
     ) {
+        self.init(manager: manager, configuration: configuration, initialStep: initialStep,
+                  onFinish: onFinish, onDoneAction: nil)
+    }
+
+    /// - Parameter onDoneAction: Runs the configuration's `doneAction`, for a
+    ///   presenter that has a window to close first.
+    init(
+        manager: PermissionManager,
+        configuration: OnboardingConfiguration,
+        initialStep: Step,
+        onFinish: @escaping () -> Void,
+        onDoneAction: (() -> Void)?
+    ) {
         self.manager = manager
         self.configuration = configuration
         self.onFinish = onFinish
+        self.onDoneAction = onDoneAction
         // Start at the requested step if it's shown; otherwise the first shown
         // step (e.g. permissions when the welcome step is omitted).
         let active = Self.activeSteps(for: configuration)
@@ -155,9 +170,23 @@ public struct OnboardingView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
             }
-            Button(ppLocalized("onboarding.finish")) { finish() }
-                .buttonStyle(.borderedProminent)
+            if !configuration.doneShortcuts.isEmpty { shortcuts }
+            if let action = configuration.doneAction {
+                HStack(spacing: PPDesign.s12) {
+                    Button(ppLocalized("onboarding.finish")) { finish() }
+                        .buttonStyle(.bordered)
+                    Button(action.title) {
+                        OnboardingState.markCompleted()
+                        (onDoneAction ?? action.handler)()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
                 .controlSize(.large)
+            } else {
+                Button(ppLocalized("onboarding.finish")) { finish() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            }
         }
         .padding(PPDesign.s32)
     }
@@ -184,6 +213,26 @@ public struct OnboardingView: View {
                         .foregroundStyle(.secondary)
                 )
                 .accessibilityHidden(true)
+        }
+    }
+
+    private var shortcuts: some View {
+        HStack(spacing: PPDesign.s32) {
+            ForEach(configuration.doneShortcuts, id: \.self) { shortcut in
+                VStack(spacing: PPDesign.s8) {
+                    Text(shortcut.keys)
+                        .font(.system(size: 22, weight: .medium, design: .rounded))
+                        .tracking(3)
+                        .padding(.horizontal, PPDesign.s16)
+                        .padding(.vertical, PPDesign.s8)
+                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.1)))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(0.2)))
+                    Text(shortcut.title)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 

@@ -9,13 +9,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 - **macOS 27.3: System & App Protection Override.** macOS 27.3 moved ordinary
   apps out of the Accessibility list into one with no prompt, no switch and no
-  drag and drop. The helper has a new guide for it that shows one stage at a
-  time, with pictures of the buttons to click, and moves on by itself. Earlier
-  macOS versions keep the old steps.
+  drag and drop. The helper has a new guide for it: one step at a time, with
+  pictures of the buttons to click, moving along with System Settings by itself
+  (Back and Next are there too). Earlier macOS versions keep the old steps.
+- An app that needs full control gets macOS' long red warning. The user now sees
+  **what's coming before it appears**, and next to it what your app does with
+  each of its lines: `PermissionManager(fullControlExplanation:)`.
+- `ManualAddHelper.request(_:manager:…)`: what an **Enable** button should do,
+  in one call. It requests the permission and shows the helper, or the notice
+  about the red warning first.
+- The done screen can show shortcuts and a main button
+  (`OnboardingConfiguration.doneShortcuts`, `doneAction`), and
+  `OnboardingState.isUnderWay` tells an app that reopened for a permission to
+  present the wizard once more, for its last step.
 - The app is now listed under **+ → Recently Requested** there, also when it's
   sandboxed, so the user doesn't have to look for it.
-- `PermissionManager(fullControlAssurances:)`: the host's own facts about what it
-  does with full control, shown next to macOS' long red warning.
 - `PermissionManager.comesWithAccessibility(_:)`: with full control, macOS 27.3+
   turns on Input Monitoring together with Accessibility, so the checklist shows
   it as "Included above" until then instead of asking for it separately.

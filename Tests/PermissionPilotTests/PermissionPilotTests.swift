@@ -498,6 +498,79 @@ final class PermissionPilotTests: XCTestCase {
         XCTAssertEqual(HelperButtonStyle.textColor(on: NSColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1)), .white)
     }
 
+    func testOverrideStepFollowsSettingsSheets() {
+        func step(_ sheets: CGSize...) -> OverrideStep? { .showing(sheets: sheets) }
+        // Sizes measured on 27.3 (26C62).
+        XCTAssertEqual(step(), .add)
+        XCTAssertEqual(step(CGSize(width: 540, height: 338)), .choose)
+        XCTAssertEqual(step(CGSize(width: 540, height: 780)), .approve)
+        XCTAssertEqual(step(CGSize(width: 261, height: 322)), .approve, "password")
+        XCTAssertNil(step(CGSize(width: 466, height: 345)), "Choose Apps list: stay where we are")
+
+        let main = CGRect(x: 206, y: 90, width: 740, height: 859)
+        XCTAssertEqual(ManualAddHelper.mainWindow(of: [CGRect(x: 306, y: 90, width: 540, height: 900), main]), main)
+        XCTAssertNil(ManualAddHelper.mainWindow(of: []))
+    }
+
+    func testOverrideStepTrackerMovesOnlyWhenSettled() {
+        var tracker = OverrideStepTracker()
+        func feed(_ seen: OverrideStep?, _ times: Int) -> [OverrideStep] {
+            (0..<times).compactMap { _ in tracker.update(seen) }
+        }
+        XCTAssertEqual(feed(.add, 10), [], "already there: Next must not be undone")
+        XCTAssertEqual(feed(.choose, 1), [], "still animating")
+        XCTAssertEqual(feed(.choose, 5), [.choose], "once")
+        XCTAssertEqual(feed(.add, 3), [], "between two sheets")
+        XCTAssertEqual(feed(.approve, 2), [.approve])
+        XCTAssertEqual(feed(nil, 10), [])
+        XCTAssertEqual(feed(.add, 6), [.add], "canceled")
+    }
+
+    /// The red warning must not come as a surprise: System Settings opens only
+    /// after the user read about it, and asking again doesn't start over.
+    @MainActor
+    func testRedWarningIsAnnouncedFirst() {
+        _ = NSApplication.shared
+        func firstStep(full: Bool, issue: FullControlIssue? = nil) -> OverrideStep? {
+            let manager = PermissionManager(required: [.accessibility, .inputMonitoring],
+                                            statuses: [.accessibility: .denied, .inputMonitoring: .denied],
+                                            needsFullControl: full, fullControlIssue: issue)
+            ManualAddHelper.request(.accessibility, manager: manager, appName: "Acme")
+            defer { ManualAddHelper.close() }
+            let step = ManualAddHelper.currentStep
+            if step == .intro {
+                ManualAddHelper.startCurrent()
+                XCTAssertEqual(ManualAddHelper.currentStep, .add)
+                ManualAddHelper.request(.accessibility, manager: manager, appName: "Acme")
+                XCTAssertEqual(ManualAddHelper.currentStep, .add)
+            }
+            return step
+        }
+        XCTAssertEqual(firstStep(full: true), Permission.accessibility.usesOverrideList ? .intro : .add)
+        XCTAssertEqual(firstStep(full: true, issue: .chosenAppsOnly), .add)
+        XCTAssertEqual(firstStep(full: false), .add)
+    }
+
+    @MainActor
+    func testSetupContinuesWhereItWas() {
+        XCTAssertEqual(OnboardingPresenter.initialStep(allGranted: false, started: false, underWay: false), .welcome)
+        XCTAssertEqual(OnboardingPresenter.initialStep(allGranted: false, started: true, underWay: true), .permissions)
+        XCTAssertEqual(OnboardingPresenter.initialStep(allGranted: true, started: true, underWay: true), .done)
+        XCTAssertEqual(OnboardingPresenter.initialStep(allGranted: true, started: true, underWay: false), .welcome)
+    }
+
+    @MainActor
+    func testSetupIsUnderWayUntilClosed() {
+        _ = NSApplication.shared
+        defer { OnboardingState.isUnderWay = false }
+        let manager = PermissionManager(required: [.inputMonitoring], statuses: [.inputMonitoring: .denied])
+        let presenter = OnboardingPresenter.present(
+            manager: manager, configuration: OnboardingConfiguration(appName: "Acme"))
+        XCTAssertTrue(OnboardingState.isUnderWay, "survives the app reopening")
+        presenter.close()
+        XCTAssertFalse(OnboardingState.isUnderWay)
+    }
+
     /// The setup window covered System Settings; it steps aside for the helper
     /// and has to come back however the helper goes away.
     @MainActor

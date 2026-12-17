@@ -24,6 +24,7 @@ public struct DragToAuthorizeView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
+    @State private var step = OverrideStep.add
 
     /// - Parameters:
     ///   - manager: The permission engine (used for the Settings deep-link + title).
@@ -51,7 +52,7 @@ public struct DragToAuthorizeView: View {
 
     public var body: some View {
         if permission.usesOverrideList {
-            OverrideGuide(manager: manager, appURL: appURL, appName: appName)
+            OverrideGuide(manager: manager, appURL: appURL, appName: appName, step: $step)
         } else {
             guide
         }

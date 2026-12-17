@@ -44,9 +44,9 @@ public final class PermissionManager: ObservableObject {
     /// tap. See `init`.
     public let needsFullControl: Bool
 
-    /// What the app does and doesn't do with full control, shown next to macOS'
-    /// red warning. See `init`.
-    public let fullControlAssurances: [String]
+    /// What the app does with full control, shown before and next to macOS' red
+    /// warning. See `init`.
+    public let fullControlExplanation: FullControlExplanation?
 
     /// macOS 27.3+: the app is in the list but doesn't have the full control it
     /// needs yet, and why. ``status(for:)`` reports Accessibility as not granted
@@ -74,16 +74,16 @@ public final class PermissionManager: ObservableObject {
     ///     whole Mac (event taps, posting events to any app). On macOS 27.3+
     ///     Accessibility then counts as granted only with **Override System
     ///     Protections**, not with **Choose Apps**. No effect before 27.3.
-    ///   - fullControlAssurances: Short facts shown while macOS 27.3+ warns about
-    ///     everything an app with full control *could* do, e.g. "Never records
-    ///     what you type". Say only what's true. Empty (default) shows nothing.
+    ///   - fullControlExplanation: What your app really does with full control.
+    ///     macOS 27.3+ shows a long red warning about what it *could* do; the
+    ///     helper puts your answers next to it. `nil` leaves them out.
     ///   - pollInterval: Fallback re-check interval in seconds (default 2).
     public init(
         required: [Permission],
         optional: [Permission] = [],
         infoOverrides: [Permission: PermissionInfo] = [:],
         needsFullControl: Bool = false,
-        fullControlAssurances: [String] = [],
+        fullControlExplanation: FullControlExplanation? = nil,
         pollInterval: TimeInterval = 2.0
     ) {
         self.required = required
@@ -92,7 +92,7 @@ public final class PermissionManager: ObservableObject {
         self.allPermissions = required + dedupedOptional
         self.infoOverrides = infoOverrides
         self.needsFullControl = needsFullControl
-        self.fullControlAssurances = fullControlAssurances
+        self.fullControlExplanation = fullControlExplanation
         self.pollInterval = pollInterval
         self.isStatic = false
         refresh()
@@ -107,7 +107,7 @@ public final class PermissionManager: ObservableObject {
         statuses: [Permission: PermissionStatus],
         infoOverrides: [Permission: PermissionInfo] = [:],
         needsFullControl: Bool = false,
-        fullControlAssurances: [String] = [],
+        fullControlExplanation: FullControlExplanation? = nil,
         fullControlIssue: FullControlIssue? = nil
     ) {
         self.required = required
@@ -116,7 +116,7 @@ public final class PermissionManager: ObservableObject {
         self.allPermissions = required + dedupedOptional
         self.infoOverrides = infoOverrides
         self.needsFullControl = needsFullControl
-        self.fullControlAssurances = fullControlAssurances
+        self.fullControlExplanation = fullControlExplanation
         self.fullControlIssue = fullControlIssue
         self.pollInterval = 0
         self.isStatic = true

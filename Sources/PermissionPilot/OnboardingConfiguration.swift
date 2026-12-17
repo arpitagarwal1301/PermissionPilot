@@ -20,6 +20,32 @@ public struct OnboardingConfiguration {
     /// Done-screen subtitle. Defaults to an "everything it needs" line.
     public var doneSubtitle: String?
 
+    /// Keyboard shortcuts worth knowing, shown on the done screen.
+    public var doneShortcuts: [Shortcut]
+    /// Main button of the done screen, e.g. "Try it now". It closes the wizard
+    /// and runs *instead of* `onFinish`. `nil` (default) shows only **Finish**.
+    public var doneAction: Action?
+
+    /// A keyboard shortcut and what it does, e.g. "⌘⇧L" and "Start".
+    public struct Shortcut: Hashable, Sendable {
+        public var keys: String
+        public var title: String
+        public init(keys: String, title: String) {
+            self.keys = keys
+            self.title = title
+        }
+    }
+
+    /// A button.
+    public struct Action {
+        public var title: String
+        public var handler: () -> Void
+        public init(title: String, handler: @escaping () -> Void) {
+            self.title = title
+            self.handler = handler
+        }
+    }
+
     /// Optional accent override. `nil` follows the system accent.
     public var tint: Color?
 
@@ -50,6 +76,8 @@ public struct OnboardingConfiguration {
         welcomeSubtitle: String? = nil,
         doneTitle: String? = nil,
         doneSubtitle: String? = nil,
+        doneShortcuts: [Shortcut] = [],
+        doneAction: Action? = nil,
         tint: Color? = nil,
         reasons: [Permission: String] = [:],
         showsScreenRecordingPrewarning: Bool = true,
@@ -63,6 +91,8 @@ public struct OnboardingConfiguration {
         self.welcomeSubtitle = welcomeSubtitle
         self.doneTitle = doneTitle ?? ppLocalized("onboarding.done.title")
         self.doneSubtitle = doneSubtitle
+        self.doneShortcuts = doneShortcuts
+        self.doneAction = doneAction
         self.tint = tint
         self.reasons = reasons
         self.showsScreenRecordingPrewarning = showsScreenRecordingPrewarning

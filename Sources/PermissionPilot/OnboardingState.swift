@@ -20,6 +20,14 @@ public enum OnboardingState {
         UserDefaults.standard.set(true, forKey: completedKey)
     }
 
+    /// Whether setup was started and not finished or closed, also when the app
+    /// had to reopen for a permission to take effect. If so, present the wizard
+    /// at launch even if everything is granted by now: it shows the last step.
+    public internal(set) static var isUnderWay: Bool {
+        get { UserDefaults.standard.bool(forKey: "permissionPilot.onboardingUnderWay") }
+        set { UserDefaults.standard.set(newValue, forKey: "permissionPilot.onboardingUnderWay") }
+    }
+
     /// Clears the completion flag so the wizard shows again.
     public static func reset() {
         UserDefaults.standard.set(false, forKey: completedKey)

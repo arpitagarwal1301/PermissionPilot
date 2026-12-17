@@ -136,9 +136,7 @@ public struct PermissionRow: View {
 
     private func enable() {
         if permission.supportsManualAdd {
-            manager.request(permission)
-            ManualAddHelper.show(manager: manager, permission: permission,
-                                 tint: tint, colorScheme: scheme)
+            ManualAddHelper.request(permission, manager: manager, tint: tint, colorScheme: scheme)
         } else {
             showsDragHelp = true
         }

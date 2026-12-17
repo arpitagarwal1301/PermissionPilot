@@ -19,8 +19,7 @@ import PermissionPilotCore
 ///   (``PermissionManager/fullControlIssue``), so the user needn't.
 ///
 /// ```swift
-/// manager.request(.accessibility)          // adds the app to the list + opens it
-/// ManualAddHelper.show(manager: manager, permission: .accessibility)
+/// ManualAddHelper.request(.accessibility, manager: manager)
 /// ```
 @MainActor
 public final class ManualAddHelper: NSObject, NSWindowDelegate {
@@ -36,14 +35,41 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
     private var dockTimer: Timer?
     private var dockAttempts = 0
     private var userMovedPanel = false
+    private var stepTimer: Timer?
+    private var stepTracker = OverrideStepTracker()
+    private var ticksWithoutSettings = 0
 
     // MARK: Public API
+
+    /// What an **Enable** button should do for a manual-add permission: requests
+    /// it, which adds the app to the list where macOS allows and opens the pane,
+    /// and shows the helper.
+    ///
+    /// On macOS 27.3+, an app that needs full control first gets a short notice
+    /// of the red warning macOS is about to show; System Settings opens from there.
+    public static func request(
+        _ permission: Permission,
+        manager: PermissionManager,
+        appURL: URL = Bundle.main.bundleURL,
+        appName: String = Bundle.main.permissionPilotAppName,
+        tint: Color? = nil,
+        colorScheme: ColorScheme? = nil
+    ) {
+        // Allow that one first; this one comes with it.
+        let permission = manager.comesWithAccessibility(permission) ? .accessibility : permission
+        let underWay = current.map { $0.model.permission == permission && $0.model.step != .intro } ?? false
+        let needsIntro = permission.usesOverrideList && manager.needsFullControl
+            && manager.fullControlIssue == nil && manager.status(for: permission) != .granted && !underWay
+        if !needsIntro { manager.request(permission) }
+        present(manager: manager, permission: permission, step: needsIntro ? .intro : .add,
+                appURL: appURL, appName: appName, tint: tint, colorScheme: colorScheme)
+    }
 
     /// Shows the helper for `permission`, or switches the visible helper to it.
     ///
     /// Does not request or open anything itself — pair it with
-    /// ``PermissionManager/request(_:)``, which adds the app to the list where
-    /// macOS allows and opens the pane.
+    /// ``PermissionManager/request(_:)``, or use
+    /// ``request(_:manager:appURL:appName:tint:colorScheme:)`` for both.
     ///
     /// - Parameters:
     ///   - appURL: The bundle to drag (defaults to the running app).
@@ -58,16 +84,22 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         tint: Color? = nil,
         colorScheme: ColorScheme? = nil
     ) {
+        present(manager: manager, permission: permission, step: .add,
+                appURL: appURL, appName: appName, tint: tint, colorScheme: colorScheme)
+    }
+
+    private static func present(manager: PermissionManager, permission: Permission, step: OverrideStep,
+                                appURL: URL, appName: String, tint: Color?, colorScheme: ColorScheme?) {
         if let helper = current, helper.manager === manager, helper.model.appURL == appURL {
             helper.model.tint = tint
-            helper.switchTo(permission, colorScheme: colorScheme)
+            helper.switchTo(permission, step: step, colorScheme: colorScheme)
             return
         }
         current?.close()
-        let helper = ManualAddHelper(manager: manager, permission: permission, appURL: appURL,
+        let helper = ManualAddHelper(manager: manager, permission: permission, step: step, appURL: appURL,
                                      appName: appName, tint: tint)
         current = helper
-        helper.switchTo(permission, colorScheme: colorScheme)
+        helper.switchTo(permission, step: step, colorScheme: colorScheme)
     }
 
     /// Closes the helper if it's showing. Hosts call this when their onboarding
@@ -79,19 +111,24 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
     /// Whether the helper panel is currently on screen.
     public static var isShowing: Bool { current != nil }
 
+    // For tests.
+    static var currentStep: OverrideStep? { current?.model.step }
+    static func startCurrent() { current?.leaveIntro() }
+
     /// Called when the helper appears (`true`) and goes away (`false`), so the
     /// setup window can step aside instead of covering System Settings.
     package static var onVisibilityChange: ((Bool) -> Void)?
 
     /// Whether a System Settings window is on screen.
-    package static var isSettingsOpen: Bool { systemSettingsFrame() != nil }
+    package static var isSettingsOpen: Bool { !systemSettingsWindows().isEmpty }
 
     // MARK: Lifecycle
 
-    private init(manager: PermissionManager, permission: Permission, appURL: URL,
+    private init(manager: PermissionManager, permission: Permission, step: OverrideStep, appURL: URL,
                  appName: String, tint: Color?) {
         self.manager = manager
         self.model = Model(permission: permission, appURL: appURL, appName: appName, tint: tint)
+        model.step = step   // before the panel is sized for it
 
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 320),
@@ -114,6 +151,7 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         self.panel = panel
         super.init()
 
+        model.onStart = { [weak self] in self?.leaveIntro() }
         let root = HelperView(manager: manager, model: model) { [weak self] in self?.returnToApp() }
         let hosting = NSHostingController(rootView: root)
         if #available(macOS 13.0, *) {
@@ -129,22 +167,37 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
             .sink { [weak self] _ in self?.statusChanged() }
     }
 
-    private func switchTo(_ permission: Permission, colorScheme: ColorScheme?) {
+    private func switchTo(_ permission: Permission, step: OverrideStep, colorScheme: ColorScheme?) {
         if let colorScheme {
             panel.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         } else {
             panel.appearance = nil
         }
         model.permission = permission
+        if step == .intro || model.step == .intro { model.step = step }
         closeWork?.cancel()
         closeWork = nil
         if #unavailable(macOS 13.0) {
             panel.setContentSize(panel.contentViewController?.view.fittingSize ?? panel.frame.size)
         }
+        if step == .intro {
+            placeAtCenter()
+        } else {
+            startDocking()
+            followSettings()
+        }
         panel.orderFrontRegardless()
-        startDocking()
         statusChanged()
         Self.onVisibilityChange?(true)
+    }
+
+    /// The user knows what's coming: on to System Settings.
+    private func leaveIntro() {
+        model.step = .add
+        manager.request(model.permission)
+        if !userMovedPanel { placeAtScreenEdge() }
+        startDocking()
+        followSettings()
     }
 
     private func close() {
@@ -157,6 +210,7 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         closeWork?.cancel()
         reopenWork?.cancel()
         dockTimer?.invalidate()
+        stepTimer?.invalidate()
         statusObserver = nil
         guard Self.current === self else { return }
         Self.current = nil
@@ -213,6 +267,13 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
 
     // MARK: Placement
 
+    /// For the intro: nothing to stay clear of yet.
+    private func placeAtCenter() {
+        guard !userMovedPanel, let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
+        let size = panel.frame.size
+        panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2))
+    }
+
     /// Until System Settings shows up: the right edge of the active screen.
     private func placeAtScreenEdge() {
         guard let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
@@ -237,7 +298,7 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
     @objc private func dockTick() {
         dockAttempts += 1
         guard !userMovedPanel, dockAttempts <= 80 else { dockTimer?.invalidate(); return }
-        guard let settings = Self.systemSettingsFrame() else { return }
+        guard let settings = Self.mainWindow(of: Self.systemSettingsWindows()) else { return }
         let screen = NSScreen.screens.first { $0.frame.intersects(settings) } ?? NSScreen.main
         guard let visible = screen?.visibleFrame else { return }
         panel.setFrameOrigin(Self.dockedOrigin(panel: panel.frame.size, beside: settings, within: visible))
@@ -263,29 +324,56 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         return CGPoint(x: x, y: y)
     }
 
-    /// The frontmost on-screen System Settings window, in AppKit coordinates.
+    // MARK: Following System Settings
+
+    /// Keeps the guide at the step System Settings is at.
+    private func followSettings() {
+        stepTimer?.invalidate()
+        stepTracker = OverrideStepTracker()
+        ticksWithoutSettings = 0
+        guard model.permission.usesOverrideList else { return }
+        stepTimer = Timer.scheduledTimer(timeInterval: 0.3, target: self,
+                                         selector: #selector(stepTick), userInfo: nil, repeats: true)
+    }
+
+    @objc private func stepTick() {
+        let windows = Self.systemSettingsWindows()
+        // It can take over 5 s to open; after that, offer a way back to it.
+        ticksWithoutSettings = windows.isEmpty ? ticksWithoutSettings + 1 : 0
+        let missing = ticksWithoutSettings > 25
+        if model.settingsMissing != missing { model.settingsMissing = missing }
+
+        guard let main = Self.mainWindow(of: windows) else { return }
+        let sheets = windows.filter { $0 != main }.map(\.size)
+        if let step = stepTracker.update(.showing(sheets: sheets)) { model.step = step }
+    }
+
+    /// Sheets are windows of their own, and narrower.
+    nonisolated static func mainWindow(of windows: [CGRect]) -> CGRect? {
+        windows.max { $0.width < $1.width }
+    }
+
+    /// System Settings' on-screen windows, in AppKit coordinates.
     /// Window bounds and owners need no permission (only titles are gated).
-    private static func systemSettingsFrame() -> CGRect? {
+    private static func systemSettingsWindows() -> [CGRect] {
         let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences")
             .map(\.processIdentifier))
         guard !pids.isEmpty,
               let primary = NSScreen.screens.first,
               let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                     kCGNullWindowID) as? [[String: Any]]
-        else { return nil }
-        // The list is front-to-back, so the first match is the frontmost.
-        for window in info {
+        else { return [] }
+        return info.compactMap { window in
             guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
                   (window[kCGWindowLayer as String] as? Int) == 0,
                   let bounds = window[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bounds),
                   rect.width > 200, rect.height > 200
-            else { continue }
+            else { return nil }
             // Quartz window bounds are top-left–origin; flip to AppKit's.
             return CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY,
                           width: rect.width, height: rect.height)
         }
-        return nil
     }
 }
 
@@ -297,6 +385,10 @@ extension ManualAddHelper {
     final class Model: ObservableObject {
         @Published var permission: Permission
         @Published var tint: Color?
+        /// Where the user is in ``OverrideGuide``.
+        @Published var step = OverrideStep.add
+        @Published var settingsMissing = false
+        var onStart: () -> Void = {}
         let appURL: URL
         let appName: String
 
@@ -321,9 +413,15 @@ extension ManualAddHelper {
                     grantedView
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
-                        DragToAuthorizeView(manager: manager, permission: model.permission,
-                                            appURL: model.appURL, appName: model.appName)
-                            .id(model.permission) // fresh pulse/state per permission
+                        if model.permission.usesOverrideList {
+                            OverrideGuide(manager: manager, appURL: model.appURL, appName: model.appName,
+                                          step: $model.step, settingsMissing: model.settingsMissing,
+                                          onStart: model.onStart)
+                        } else {
+                            DragToAuthorizeView(manager: manager, permission: model.permission,
+                                                appURL: model.appURL, appName: model.appName)
+                                .id(model.permission) // fresh pulse/state per permission
+                        }
                         if model.permission.mayRequireRelaunch, manager.relaunchAvailable { relaunchRow }
                     }
                 }
