@@ -20,8 +20,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ManualAddHelper.request(_:manager:…)`: what an **Enable** button should do,
   in one call. It requests the permission and shows the helper, or the notice
   about the red warning first.
-- The done screen can show shortcuts and a main button
-  (`OnboardingConfiguration.doneShortcuts`, `doneAction`), and
+- The welcome screen can show short points with icons instead of a long text
+  (`OnboardingConfiguration.welcomePoints`), and the done screen shortcuts and
+  its own button title (`doneShortcuts`, `doneButtonTitle`).
   `OnboardingState.isUnderWay` tells an app that reopened for a permission to
   present the wizard once more, for its last step.
 - The app is now listed under **+ → Recently Requested** there, also when it's

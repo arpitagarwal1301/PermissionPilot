@@ -498,6 +498,13 @@ final class PermissionPilotTests: XCTestCase {
         XCTAssertEqual(HelperButtonStyle.textColor(on: NSColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1)), .white)
     }
 
+    func testShortcutIsShownAsSeparateKeys() {
+        func caps(_ keys: String) -> [String] { OnboardingConfiguration.Shortcut(keys: keys, title: "").keyCaps }
+        XCTAssertEqual(caps("⇧⌘L"), ["⇧", "⌘", "L"])
+        XCTAssertEqual(caps("⌃⌥F5"), ["⌃", "⌥", "F5"])
+        XCTAssertEqual(caps("Space"), ["Space"])
+    }
+
     func testOverrideStepFollowsSettingsSheets() {
         func step(_ sheets: CGSize...) -> OverrideStep? { .showing(sheets: sheets) }
         // Sizes measured on 27.3 (26C62).

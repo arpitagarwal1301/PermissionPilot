@@ -36,12 +36,10 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
             initialStep: Self.initialStep(
                 allGranted: manager.allRequiredGranted,
                 started: manager.grantedCount() > 0 || manager.fullControlIssue != nil,
-                underWay: OnboardingState.isUnderWay),
-            onFinish: { [weak self] in self?.handleFinish() },
-            onDoneAction: { [weak self] in
-                self?.close()
-                configuration.doneAction?.handler()
-            })
+                underWay: OnboardingState.isUnderWay)
+        ) { [weak self] in
+            self?.handleFinish()
+        }
         OnboardingState.isUnderWay = true
         let hosting = NSHostingController(rootView: root)
         let window = NSWindow(contentViewController: hosting)

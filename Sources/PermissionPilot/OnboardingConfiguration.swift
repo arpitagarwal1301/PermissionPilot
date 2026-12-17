@@ -14,6 +14,19 @@ public struct OnboardingConfiguration {
     public var welcomeHeadline: String?
     /// Welcome subtitle. Defaults to a one-line "needs a few permissions" line.
     public var welcomeSubtitle: String?
+    /// Up to three short points under the subtitle, each with an icon: quicker to
+    /// read than a longer subtitle. Empty (default) shows none.
+    public var welcomePoints: [Point]
+
+    /// An SF Symbol and a few words.
+    public struct Point: Hashable, Sendable {
+        public var systemImage: String
+        public var title: String
+        public init(systemImage: String, title: String) {
+            self.systemImage = systemImage
+            self.title = title
+        }
+    }
 
     /// Done-screen title. Defaults to "You're all set".
     public var doneTitle: String
@@ -22,9 +35,9 @@ public struct OnboardingConfiguration {
 
     /// Keyboard shortcuts worth knowing, shown on the done screen.
     public var doneShortcuts: [Shortcut]
-    /// Main button of the done screen, e.g. "Try it now". It closes the wizard
-    /// and runs *instead of* `onFinish`. `nil` (default) shows only **Finish**.
-    public var doneAction: Action?
+    /// The done screen's button, e.g. "Open Acme" if `onFinish` does that.
+    /// Defaults to "Finish".
+    public var doneButtonTitle: String?
 
     /// A keyboard shortcut and what it does, e.g. "⌘⇧L" and "Start".
     public struct Shortcut: Hashable, Sendable {
@@ -34,15 +47,12 @@ public struct OnboardingConfiguration {
             self.keys = keys
             self.title = title
         }
-    }
 
-    /// A button.
-    public struct Action {
-        public var title: String
-        public var handler: () -> Void
-        public init(title: String, handler: @escaping () -> Void) {
-            self.title = title
-            self.handler = handler
+        /// "⇧⌘F5" → "⇧", "⌘", "F5".
+        var keyCaps: [String] {
+            let modifiers = keys.prefix { "⌃⌥⇧⌘".contains($0) }
+            let key = String(keys.dropFirst(modifiers.count))
+            return modifiers.map(String.init) + (key.isEmpty ? [] : [key])
         }
     }
 
@@ -74,10 +84,11 @@ public struct OnboardingConfiguration {
         appIcon: Image? = nil,
         welcomeHeadline: String? = nil,
         welcomeSubtitle: String? = nil,
+        welcomePoints: [Point] = [],
         doneTitle: String? = nil,
         doneSubtitle: String? = nil,
         doneShortcuts: [Shortcut] = [],
-        doneAction: Action? = nil,
+        doneButtonTitle: String? = nil,
         tint: Color? = nil,
         reasons: [Permission: String] = [:],
         showsScreenRecordingPrewarning: Bool = true,
@@ -89,10 +100,11 @@ public struct OnboardingConfiguration {
         self.appIcon = appIcon
         self.welcomeHeadline = welcomeHeadline
         self.welcomeSubtitle = welcomeSubtitle
+        self.welcomePoints = welcomePoints
         self.doneTitle = doneTitle ?? ppLocalized("onboarding.done.title")
         self.doneSubtitle = doneSubtitle
         self.doneShortcuts = doneShortcuts
-        self.doneAction = doneAction
+        self.doneButtonTitle = doneButtonTitle
         self.tint = tint
         self.reasons = reasons
         self.showsScreenRecordingPrewarning = showsScreenRecordingPrewarning

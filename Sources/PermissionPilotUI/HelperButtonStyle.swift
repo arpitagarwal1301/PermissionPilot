@@ -1,17 +1,22 @@
 import SwiftUI
 import AppKit
 
-/// Buttons for the floating helper.
+/// Buttons for the floating helper, and the one big button of a setup screen.
 ///
 /// The helper never becomes the key window (that would take the user's
 /// keyboard), and AppKit draws its own buttons gray in a window that isn't key:
 /// they looked disabled. These draw themselves, so they always look clickable.
-struct HelperButtonStyle: ButtonStyle {
+package struct HelperButtonStyle: ButtonStyle {
     var tint: Color?
     /// The one main action: filled, full width.
     var isPrimary = true
 
-    func makeBody(configuration: Configuration) -> some View {
+    package init(tint: Color? = nil, isPrimary: Bool = true) {
+        self.tint = tint
+        self.isPrimary = isPrimary
+    }
+
+    package func makeBody(configuration: Configuration) -> some View {
         HelperButton(configuration: configuration, fill: tint ?? .accentColor, isPrimary: isPrimary)
     }
 

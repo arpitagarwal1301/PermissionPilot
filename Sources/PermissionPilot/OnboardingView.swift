@@ -32,7 +32,6 @@ public struct OnboardingView: View {
     @ObservedObject private var manager: PermissionManager
     private let configuration: OnboardingConfiguration
     private let onFinish: () -> Void
-    private let onDoneAction: (() -> Void)?
 
     @State private var step: Step
     @Environment(\.colorScheme) private var scheme
@@ -44,23 +43,9 @@ public struct OnboardingView: View {
         initialStep: Step = .welcome,
         onFinish: @escaping () -> Void = {}
     ) {
-        self.init(manager: manager, configuration: configuration, initialStep: initialStep,
-                  onFinish: onFinish, onDoneAction: nil)
-    }
-
-    /// - Parameter onDoneAction: Runs the configuration's `doneAction`, for a
-    ///   presenter that has a window to close first.
-    init(
-        manager: PermissionManager,
-        configuration: OnboardingConfiguration,
-        initialStep: Step,
-        onFinish: @escaping () -> Void,
-        onDoneAction: (() -> Void)?
-    ) {
         self.manager = manager
         self.configuration = configuration
         self.onFinish = onFinish
-        self.onDoneAction = onDoneAction
         // Start at the requested step if it's shown; otherwise the first shown
         // step (e.g. permissions when the welcome step is omitted).
         let active = Self.activeSteps(for: configuration)
@@ -107,24 +92,46 @@ public struct OnboardingView: View {
     }
 
     private var welcomeStep: some View {
-        VStack(spacing: PPDesign.s20) {
+        VStack(spacing: PPDesign.s24) {
             appIconSlot
-            VStack(spacing: PPDesign.s12) {
+            VStack(spacing: PPDesign.s8) {
                 Text(configuration.resolvedWelcomeHeadline)
-                    .font(.title).fontWeight(.semibold)
-                    .multilineTextAlignment(.center)
+                    .font(.largeTitle.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
                 Text(configuration.resolvedWelcomeSubtitle)
-                    .font(.callout).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 420)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 480)
             }
-            Button(ppLocalized("onboarding.getStarted")) { go(to: .permissions) }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .padding(.top, PPDesign.s8)
+            .multilineTextAlignment(.center)
+            if !configuration.welcomePoints.isEmpty { points }
+            bigButton(ppLocalized("onboarding.getStarted")) { go(to: .permissions) }
         }
         .padding(PPDesign.s32)
+    }
+
+    private var points: some View {
+        HStack(alignment: .top, spacing: PPDesign.s12) {
+            ForEach(configuration.welcomePoints, id: \.self) { point in
+                VStack(spacing: PPDesign.s12) {
+                    Image(systemName: point.systemImage)
+                        .font(.system(size: 26, weight: .medium))
+                        .foregroundStyle(configuration.tint ?? .accentColor)
+                        .frame(height: 32)
+                        .accessibilityHidden(true)
+                    Text(point.title)
+                        .font(.body.weight(.medium))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(PPDesign.s16)
+                .frame(maxWidth: 190, maxHeight: .infinity, alignment: .top)
+                .background(RoundedRectangle(cornerRadius: PPDesign.cardRadius, style: .continuous)
+                    .fill(Color.primary.opacity(0.06)))
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)   // cards as tall as the tallest
     }
 
     private var permissionsStep: some View {
@@ -159,39 +166,35 @@ public struct OnboardingView: View {
     }
 
     private var doneStep: some View {
-        VStack(spacing: PPDesign.s20) {
+        VStack(spacing: PPDesign.s24) {
             successCheck
-            VStack(spacing: PPDesign.s12) {
+            VStack(spacing: PPDesign.s8) {
                 Text(configuration.doneTitle)
-                    .font(.title).fontWeight(.semibold)
+                    .font(.largeTitle.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
                 Text(configuration.resolvedDoneSubtitle)
-                    .font(.callout).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 420)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 480)
             }
+            .multilineTextAlignment(.center)
             if !configuration.doneShortcuts.isEmpty { shortcuts }
-            if let action = configuration.doneAction {
-                HStack(spacing: PPDesign.s12) {
-                    Button(ppLocalized("onboarding.finish")) { finish() }
-                        .buttonStyle(.bordered)
-                    Button(action.title) {
-                        OnboardingState.markCompleted()
-                        (onDoneAction ?? action.handler)()
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                .controlSize(.large)
-            } else {
-                Button(ppLocalized("onboarding.finish")) { finish() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-            }
+            bigButton(configuration.doneButtonTitle ?? ppLocalized("onboarding.finish")) { finish() }
         }
         .padding(PPDesign.s32)
     }
 
     // MARK: Pieces
+
+    /// The only thing to do on a screen.
+    private func bigButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.title3.weight(.semibold)).padding(.vertical, 3)
+        }
+        .buttonStyle(HelperButtonStyle(tint: configuration.tint))
+        .keyboardShortcut(.defaultAction)
+        .frame(width: 340)
+    }
 
     @ViewBuilder
     private var appIconSlot: some View {
@@ -217,19 +220,22 @@ public struct OnboardingView: View {
     }
 
     private var shortcuts: some View {
-        HStack(spacing: PPDesign.s32) {
+        HStack(alignment: .top, spacing: PPDesign.s32) {
             ForEach(configuration.doneShortcuts, id: \.self) { shortcut in
-                VStack(spacing: PPDesign.s8) {
-                    Text(shortcut.keys)
-                        .font(.system(size: 22, weight: .medium, design: .rounded))
-                        .tracking(3)
-                        .padding(.horizontal, PPDesign.s16)
-                        .padding(.vertical, PPDesign.s8)
-                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.1)))
-                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(0.2)))
-                    Text(shortcut.title)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                VStack(spacing: PPDesign.s12) {
+                    HStack(spacing: PPDesign.s8) {
+                        ForEach(Array(shortcut.keyCaps.enumerated()), id: \.offset) { _, key in
+                            Text(key)
+                                .font(.system(size: 22, weight: .semibold, design: .rounded))
+                                .padding(.horizontal, PPDesign.s12)
+                                .frame(minWidth: 48, minHeight: 46)
+                                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(Color.primary.opacity(0.12)))
+                                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(Color.primary.opacity(0.25)))
+                        }
+                    }
+                    Text(shortcut.title).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -239,11 +245,10 @@ public struct OnboardingView: View {
     private var successCheck: some View {
         ZStack {
             Circle()
-                .fill(PPColor.granted)
-                .frame(width: 96, height: 96)
-                .shadow(color: PPColor.granted.opacity(0.5), radius: 24)
+                .fill(configuration.tint ?? PPColor.granted)
+                .frame(width: 84, height: 84)
             Image(systemName: "checkmark")
-                .font(.system(size: 44, weight: .bold))
+                .font(.system(size: 38, weight: .bold))
                 .foregroundStyle(PPColor.window) // knockout: adapts to light/dark
         }
         .accessibilityHidden(true)
