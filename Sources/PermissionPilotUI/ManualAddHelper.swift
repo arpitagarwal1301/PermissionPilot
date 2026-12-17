@@ -340,8 +340,9 @@ extension ManualAddHelper {
                 Text(ppLocalized("helper.alreadyOn"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                Spacer()
                 Button(ppLocalized("relaunch.button")) { manager.quitAndReopen() }
-                    .controlSize(.small)
+                    .buttonStyle(HelperButtonStyle(isPrimary: false))
             }
             .padding([.horizontal, .bottom], PPDesign.s20)
         }
@@ -355,8 +356,7 @@ extension ManualAddHelper {
                     .font(.headline)
                     .multilineTextAlignment(.center)
                 Button(ppFormat("helper.returnToApp", model.appName), action: onReturn)
-                    .buttonStyle(.borderedProminent)
-                    .applyingPermissionPilotTint(model.tint)
+                    .buttonStyle(HelperButtonStyle(tint: model.tint))
             }
             .padding(PPDesign.s24)
             .frame(width: 420)

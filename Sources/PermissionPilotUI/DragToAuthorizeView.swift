@@ -139,14 +139,14 @@ public struct DragToAuthorizeView: View {
             // For Full Disk Access it simply opens the pane. Disabled while that
             // prompt is up: opening the pane from here would strand it.
             Button(ppLocalized("action.openSettings")) { manager.request(permission) }
-                .buttonStyle(.borderedProminent)
-                .applyingPermissionPilotTint(tint)
+                .buttonStyle(HelperButtonStyle(tint: tint))
                 .disabled(manager.systemPromptShowing == permission)
         }
         stepRow(2, ppFormat(listedByRequest ? "drag.step.dragFallback" : "drag.step.drag", appName)) {
             HStack(alignment: .center, spacing: PPDesign.s16) {
                 dragZone
                 Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
+                    .buttonStyle(HelperButtonStyle(isPrimary: false))
             }
         }
     }
@@ -155,10 +155,7 @@ public struct DragToAuthorizeView: View {
     private var promptSteps: some View {
         VStack(alignment: .leading, spacing: PPDesign.s8) {
             Button(ppLocalized("action.allowAccess")) { manager.request(permission) }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .applyingPermissionPilotTint(tint)
+                .buttonStyle(HelperButtonStyle(tint: tint))
             HStack(spacing: 4) {
                 Text(ppLocalized("drag.alreadyDenied"))
                     .font(.footnote)
@@ -176,10 +173,7 @@ public struct DragToAuthorizeView: View {
     private var deepLinkSteps: some View {
         VStack(alignment: .leading, spacing: PPDesign.s8) {
             Button(ppLocalized("action.openSettings")) { manager.openSettings(for: permission) }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .applyingPermissionPilotTint(tint)
+                .buttonStyle(HelperButtonStyle(tint: tint))
             Text(ppFormat("drag.deepLink.hint", appName, permissionTitle))
                 .font(.footnote)
                 .foregroundStyle(.secondary)

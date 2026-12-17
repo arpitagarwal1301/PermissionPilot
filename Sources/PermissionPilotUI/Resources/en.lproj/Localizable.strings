@@ -2,6 +2,7 @@
 
 /* MARK: Shared states & actions */
 "state.granted" = "Granted";
+"state.included" = "Included above";
 "state.notEnabled" = "Not enabled";
 "state.unavailable" = "Status unavailable";
 "state.comingSoon" = "Coming soon";
@@ -60,25 +61,21 @@
 "drag.deepLink.hint" = "Then switch %1$@ on in the %2$@ list.";
 
 /* MARK: System & App Protection Override (macOS 27.3+) — button names as macOS shows them */
-"override.mac.recent" = "Recently Requested";
 "override.mac.override" = "Override System Protections";
 "override.mac.chooseApps" = "Choose Apps";
-"override.add.title" = "Allow %@ in System Settings";
-"override.add.subtitle" = "macOS calls this System & App Protection Override.";
-"override.add.plus" = "Click + under the list, then %@:";
-"override.add.plus.note" = "Not in the menu? Click Choose App… and pick %@ in Applications.";
-"override.add.full" = "Click Override System Protections:";
-"override.add.full.note" = "macOS highlights Choose Apps, but %@ can’t work with that.";
-"override.add.any" = "Click Override System Protections, or Choose Apps to allow only some.";
-"override.add.approve" = "Click OK on each item, then Allow, and enter your password.";
-"override.add.approve.note" = "%@ then reopens by itself.";
+"override.add.title" = "Allow %@";
+"override.add.subtitle" = "In System Settings, under System & App Protection Override";
+"override.add.plus" = "Click + and pick %@";
+"override.add.full" = "Pick the left button, not Choose Apps";
+"override.add.any" = "Click Override System Protections, or Choose Apps to allow only some";
+"override.add.approve" = "Click OK, then Allow, and enter your password";
+"override.add.note" = "%@ reopens by itself when you’re done.";
 "override.reopen.title" = "Almost done";
 "override.reopen.auto" = "%@ is reopening to finish…";
 "override.reopen.now" = "Reopen Now";
-"override.remove.title" = "Choose Apps isn’t enough";
-"override.remove.subtitle" = "%@ has to work across your whole Mac. Remove it from the list, then add it again.";
-"override.remove.step" = "Click %@ in the list, then click −:";
-"override.remove.note" = "The next step appears here once it’s removed.";
+"override.remove.title" = "Choose Apps doesn’t work here";
+"override.remove.subtitle" = "%@ needs your whole Mac. Remove it, then add it again.";
+"override.remove.step" = "Click %@ in the list, then −";
 "override.relaunch" = "Almost done. Quit and reopen %@ to finish.";
 "override.limited" = "Choose Apps was picked, so %@ can’t work yet. Click Fix to change it.";
 

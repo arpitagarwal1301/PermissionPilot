@@ -478,6 +478,26 @@ final class PermissionPilotTests: XCTestCase {
         XCTAssertFalse(suggested(nil))
     }
 
+    @MainActor
+    func testInputMonitoringComesWithFullControl() {
+        func comes(_ accessibility: PermissionStatus, _ input: PermissionStatus = .denied, full: Bool = true,
+                   _ permission: Permission = .inputMonitoring) -> Bool {
+            PermissionManager(required: [.accessibility, .inputMonitoring], optional: [.screenRecording],
+                              statuses: [.accessibility: accessibility, .inputMonitoring: input],
+                              needsFullControl: full).comesWithAccessibility(permission)
+        }
+        XCTAssertEqual(comes(.denied), Permission.accessibility.usesOverrideList, "macOS 27.3+ only")
+        XCTAssertFalse(comes(.granted), "didn't come along: has to be allowed by itself")
+        XCTAssertFalse(comes(.denied, .granted))
+        XCTAssertFalse(comes(.denied, full: false))
+        XCTAssertFalse(comes(.denied, .denied, full: true, .screenRecording))
+    }
+
+    func testButtonTextReadsOnItsFill() {
+        XCTAssertEqual(HelperButtonStyle.textColor(on: NSColor(srgbRed: 0.2, green: 0.79, blue: 0.56, alpha: 1)), .black)
+        XCTAssertEqual(HelperButtonStyle.textColor(on: NSColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1)), .white)
+    }
+
     /// The setup window covered System Settings; it steps aside for the helper
     /// and has to come back however the helper goes away.
     @MainActor

@@ -14,6 +14,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   macOS versions keep the old steps.
 - The app is now listed under **+ → Recently Requested** there, also when it's
   sandboxed, so the user doesn't have to look for it.
+- `PermissionManager.comesWithAccessibility(_:)`: with full control, macOS 27.3+
+  turns on Input Monitoring together with Accessibility, so the checklist shows
+  it as "Included above" until then instead of asking for it separately.
 - `PermissionManager(needsFullControl: true)` for apps that control the whole
   Mac, e.g. with an event tap. On macOS 27.3+, "Choose Apps" makes
   `AXIsProcessTrusted()` true although the tap receives nothing; Accessibility
@@ -30,6 +33,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that needs it, not from the start.
 
 ### Fixed
+- **The helper's buttons looked disabled.** macOS draws standard buttons gray in
+  a window that isn't key, which the helper never is. They now draw themselves
+  in the host's tint.
 - **Clicking the floating helper took the keyboard**, so typing anywhere only
   beeped until it was closed.
 - **The floating helper could crash the host app.** When its text needed a

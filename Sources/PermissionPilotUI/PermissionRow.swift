@@ -72,7 +72,8 @@ public struct PermissionRow: View {
     }
 
     /// Whether the row offers a real "Enable" action (implemented + not granted).
-    private var actionable: Bool { !isComingSoon && !isGranted }
+    private var actionable: Bool { !isComingSoon && !isGranted && !isIncluded }
+    private var isIncluded: Bool { manager.comesWithAccessibility(permission) }
 
     // MARK: Pieces
 
@@ -115,6 +116,10 @@ public struct PermissionRow: View {
             }
             .font(.subheadline)
             .foregroundStyle(PPColor.granted)
+        } else if isIncluded {
+            Text(ppLocalized("state.included"))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         } else {
             // Manual-add panes get the floating helper (see enable()); the
             // rest get the adaptive popover — a "request access" guide for
@@ -141,6 +146,7 @@ public struct PermissionRow: View {
 
     private var accessibilityStateText: String {
         if isComingSoon { return ppLocalized("state.comingSoon") }
+        if isIncluded { return ppLocalized("state.included") }
         switch status {
         case .granted:                  return ppLocalized("state.granted")
         case .denied, .notDetermined:   return ppLocalized("state.notEnabled")

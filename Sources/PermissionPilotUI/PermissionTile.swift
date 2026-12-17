@@ -108,6 +108,8 @@ public struct PermissionTile: View {
     }
 
     private func enable() {
+        // Allow that one first; this one comes with it.
+        let permission = manager.comesWithAccessibility(permission) ? .accessibility : permission
         // Manual-add panes: add the app to the list + open it, and show the
         // shared floating helper. Others: the adaptive popover.
         if permission.supportsManualAdd {

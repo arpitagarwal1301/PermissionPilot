@@ -9,9 +9,9 @@ import PermissionPilotCore
 /// It always shows the one thing to do now, and moves on by itself:
 /// add the app → reopen to check → (only after "Choose Apps") remove it first.
 ///
-/// The little pictures copy Apple's controls because the words aren't enough:
-/// macOS highlights **Choose Apps**, which is the wrong answer for an app that
-/// needs full control.
+/// The pictures copy Apple's controls because words aren't enough: macOS
+/// highlights **Choose Apps**, the wrong answer for an app that needs full
+/// control. They look clickable, so clicking one brings System Settings forward.
 struct OverrideGuide: View {
     @ObservedObject var manager: PermissionManager
     let appURL: URL
@@ -31,7 +31,8 @@ struct OverrideGuide: View {
             case .chosenAppsOnly: remove
             }
         }
-        .padding(PPDesign.s20)
+        .padding(.horizontal, PPDesign.s20)
+        .padding(.vertical, PPDesign.s16)
         .frame(width: 420, alignment: .leading)
     }
 
@@ -40,32 +41,66 @@ struct OverrideGuide: View {
     @ViewBuilder
     private var add: some View {
         header(ppFormat("override.add.title", appName), ppLocalized("override.add.subtitle"))
-        step(1, ppFormat("override.add.plus", appName), note: ppFormat("override.add.plus.note", appName)) {
-            plusMenuPicture
+        VStack(spacing: PPDesign.s8) {
+            card(1, ppFormat("override.add.plus", appName)) {
+                HStack(spacing: PPDesign.s8) {
+                    listButtons(marked: "plus")
+                    Image(systemName: "arrow.right")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    appRow.padding(.trailing, PPDesign.s12).macControl(Color.primary.opacity(0.12)).marked(accent)
+                }
+            }
+            card(2, ppLocalized(manager.needsFullControl ? "override.add.full" : "override.add.any")) {
+                if manager.needsFullControl {
+                    HStack(spacing: PPDesign.s12) {
+                        Text(ppLocalized("override.mac.override"))
+                            .macButton(Color.primary.opacity(0.2))
+                            .marked(accent)
+                        Text(ppLocalized("override.mac.chooseApps"))
+                            .strikethrough()
+                            .foregroundStyle(.secondary)
+                            .macButton(Color.blue.opacity(0.22))
+                    }
+                }
+            }
+            card(3, ppLocalized("override.add.approve")) { EmptyView() }
         }
-        step(2, ppLocalized(manager.needsFullControl ? "override.add.full" : "override.add.any"),
-             note: manager.needsFullControl ? ppFormat("override.add.full.note", appName) : nil) {
-            if manager.needsFullControl { choicePicture }
-        }
-        step(3, ppLocalized("override.add.approve"),
-             note: reopensItself ? ppFormat("override.add.approve.note", appName) : nil) { EmptyView() }
         settingsButton
+        if reopensItself {
+            Text(ppFormat("override.add.note", appName))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+        }
     }
 
     @ViewBuilder
     private var reopen: some View {
-        header(ppLocalized("override.reopen.title"),
-               ppFormat(reopensItself ? "override.reopen.auto" : "override.relaunch", appName))
+        HStack(spacing: PPDesign.s12) {
+            if reopensItself { ProgressView().controlSize(.small) }
+            header(ppLocalized("override.reopen.title"),
+                   ppFormat(reopensItself ? "override.reopen.auto" : "override.relaunch", appName))
+        }
         if manager.relaunchAvailable {
             Button(ppLocalized("override.reopen.now")) { manager.quitAndReopen() }
+                .buttonStyle(HelperButtonStyle(tint: tint))
         }
     }
 
     @ViewBuilder
     private var remove: some View {
         header(ppLocalized("override.remove.title"), ppFormat("override.remove.subtitle", appName))
-        step(nil, ppFormat("override.remove.step", appName), note: ppLocalized("override.remove.note")) {
-            minusPicture
+        card(nil, ppFormat("override.remove.step", appName)) {
+            HStack(spacing: PPDesign.s8) {
+                appRow
+                    .padding(.trailing, PPDesign.s12)
+                    .macControl(Color.blue.opacity(0.45))
+                Image(systemName: "arrow.right")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                listButtons(marked: "minus")
+            }
         }
         settingsButton
     }
@@ -73,9 +108,9 @@ struct OverrideGuide: View {
     // MARK: Pieces
 
     private func header(_ title: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: PPDesign.s4) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.headline)
+                .font(.title3.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
             Text(subtitle)
                 .font(.subheadline)
@@ -84,98 +119,63 @@ struct OverrideGuide: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func step<Picture: View>(_ number: Int?, _ text: String, note: String?,
+    private func card<Picture: View>(_ number: Int?, _ text: String,
                                      @ViewBuilder picture: () -> Picture) -> some View {
-        HStack(alignment: .top, spacing: PPDesign.s8) {
+        HStack(alignment: .top, spacing: PPDesign.s12) {
             if let number {
                 Text("\(number)")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(Color.primary.opacity(0.08)))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(HelperButtonStyle.textColor(on: NSColor(accent)))
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(accent))
             }
-            VStack(alignment: .leading, spacing: PPDesign.s8) {
-                Text(text).font(.subheadline)
-                picture().accessibilityHidden(true)   // the text says it
-                if let note {
-                    Text(note).font(.footnote).foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: PPDesign.s12) {
+                Text(text)
+                    .font(.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 22)
+                picture()
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: openSettings)
+                    .accessibilityHidden(true)   // the text says it
             }
-            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
+        .padding(PPDesign.s12)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
     }
 
     private var settingsButton: some View {
-        Button(ppLocalized("action.openSettings")) { manager.openSettings(for: .accessibility) }
-            .controlSize(.small)
+        Button(action: openSettings) {
+            Label(ppLocalized("action.openSettings"), systemImage: "gearshape.fill")
+        }
+        .buttonStyle(HelperButtonStyle(tint: tint))
     }
+
+    private func openSettings() { manager.openSettings(for: .accessibility) }
 
     // MARK: Pictures of Apple's controls
 
-    private var appIcon: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
-            .resizable()
-            .frame(width: 18, height: 18)
-    }
-
-    /// "+" and the menu it opens, with the app under Recently Requested.
-    private var plusMenuPicture: some View {
-        HStack(spacing: PPDesign.s8) {
-            listButtons(marked: "plus")
-            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(ppLocalized("override.mac.recent")).font(.caption2).foregroundStyle(.secondary)
-                HStack(spacing: PPDesign.s4) {
-                    appIcon
-                    Text(appName).font(.caption)
-                }
-                .marked(accent)
-            }
-            .padding(PPDesign.s8)
-            .panel()
+    private var appRow: some View {
+        HStack(spacing: 6) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
+                .resizable()
+                .frame(width: 22, height: 22)
+            Text(appName).lineLimit(1)
         }
+        .padding(.leading, 6)
+        .padding(.vertical, 3)
     }
 
-    /// Apple's dialog: the right button is the plain one on the left.
-    private var choicePicture: some View {
-        HStack(spacing: PPDesign.s8) {
-            Text(ppLocalized("override.mac.override"))
-                .macButton(fill: Color.primary.opacity(0.14))
-                .marked(accent)
-            Spacer(minLength: 0)
-            Text(ppLocalized("override.mac.chooseApps"))
-                .strikethrough()
-                .macButton(fill: Color.blue.opacity(0.35))
-                .opacity(0.6)
-        }
-        .padding(PPDesign.s12)
-        .panel()
-    }
-
-    /// The app's row, selected, and "−".
-    private var minusPicture: some View {
-        VStack(alignment: .leading, spacing: PPDesign.s8) {
-            HStack(spacing: PPDesign.s8) {
-                appIcon
-                Text(appName).font(.caption)
-                Spacer(minLength: 0)
-            }
-            .padding(PPDesign.s4)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Color.blue.opacity(0.45)))
-            listButtons(marked: "minus")
-        }
-        .padding(PPDesign.s8)
-        .panel()
-    }
-
+    /// The list's "+" and "−", one of them the one to click.
     private func listButtons(marked name: String) -> some View {
         HStack(spacing: PPDesign.s4) {
             ForEach(["plus", "minus"], id: \.self) { symbol in
-                let image = Image(systemName: symbol).font(.caption.weight(.semibold)).frame(width: 16, height: 16)
+                let image = Image(systemName: symbol).font(.body.weight(.bold)).frame(width: 28, height: 28)
                 if symbol == name {
-                    image.marked(accent)
+                    image.macControl(Color.primary.opacity(0.2)).marked(accent)
                 } else {
-                    image.foregroundStyle(.secondary).padding(3)
+                    image.foregroundStyle(.tertiary)
                 }
             }
         }
@@ -186,18 +186,19 @@ private extension View {
     /// "Click this one."
     func marked(_ color: Color) -> some View {
         padding(3)
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(color, lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(color, lineWidth: 2.5))
+            .shadow(color: color.opacity(0.45), radius: 5)
     }
 
-    func panel() -> some View {
-        background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+    func macControl(_ fill: Color) -> some View {
+        background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
     }
 
-    func macButton(fill: Color) -> some View {
-        font(.caption)
+    func macButton(_ fill: Color) -> some View {
+        font(.callout)
             .lineLimit(1)
-            .padding(.horizontal, PPDesign.s8)
-            .padding(.vertical, PPDesign.s4)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(fill))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .macControl(fill)
     }
 }

@@ -177,6 +177,17 @@ public final class PermissionManager: ObservableObject {
             && (isStatic || requested.contains(permission))
     }
 
+    /// Whether `permission` arrives with Accessibility, so the user should allow
+    /// that first: on macOS 27.3+, **Override System Protections** also turns on
+    /// Input Monitoring, unless it was asked for and left off before (measured on
+    /// 26C62, twice). `false` once Accessibility is granted, so a permission that
+    /// didn't come along can still be allowed by itself.
+    public func comesWithAccessibility(_ permission: Permission) -> Bool {
+        permission == .inputMonitoring && status(for: permission) != .granted
+            && needsFullControl && Permission.accessibility.usesOverrideList
+            && allPermissions.contains(.accessibility) && status(for: .accessibility) != .granted
+    }
+
     // MARK: Actions
 
     /// Re-detects the status of every declared permission. Cheap; safe to call often.
