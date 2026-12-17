@@ -14,7 +14,9 @@ import PermissionPilotCore
 /// - docks beside the System Settings window once it appears (unless the user
 ///   has moved the panel);
 /// - switches content in place when another permission's **Enable** is clicked;
-/// - shows a confirmation and closes itself once the permission is granted.
+/// - shows a confirmation and closes itself once the permission is granted;
+/// - reopens the app right after a grant that only a fresh launch can confirm
+///   (``PermissionManager/fullControlIssue``), so the user needn't.
 ///
 /// ```swift
 /// manager.request(.accessibility)          // adds the app to the list + opens it
@@ -30,6 +32,7 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
     private let panel: NSPanel
     private var statusObserver: AnyCancellable?
     private var closeWork: DispatchWorkItem?
+    private var reopenWork: DispatchWorkItem?
     private var dockTimer: Timer?
     private var dockAttempts = 0
     private var userMovedPanel = false
@@ -76,6 +79,13 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
     /// Whether the helper panel is currently on screen.
     public static var isShowing: Bool { current != nil }
 
+    /// Called when the helper appears (`true`) and goes away (`false`), so the
+    /// setup window can step aside instead of covering System Settings.
+    package static var onVisibilityChange: ((Bool) -> Void)?
+
+    /// Whether a System Settings window is on screen.
+    package static var isSettingsOpen: Bool { systemSettingsFrame() != nil }
+
     // MARK: Lifecycle
 
     private init(manager: PermissionManager, permission: Permission, appURL: URL,
@@ -114,8 +124,8 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         panel.delegate = self
         placeAtScreenEdge()
 
-        statusObserver = manager.$statuses
-            .receive(on: RunLoop.main)
+        statusObserver = manager.objectWillChange
+            .receive(on: RunLoop.main)   // after the change
             .sink { [weak self] _ in self?.statusChanged() }
     }
 
@@ -134,15 +144,23 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         panel.orderFrontRegardless()
         startDocking()
         statusChanged()
+        Self.onVisibilityChange?(true)
     }
 
     private func close() {
-        closeWork?.cancel()
-        dockTimer?.invalidate()
-        statusObserver = nil
+        tearDown()
         panel.delegate = nil
         panel.close()
-        if Self.current === self { Self.current = nil }
+    }
+
+    private func tearDown() {
+        closeWork?.cancel()
+        reopenWork?.cancel()
+        dockTimer?.invalidate()
+        statusObserver = nil
+        guard Self.current === self else { return }
+        Self.current = nil
+        Self.onVisibilityChange?(false)
     }
 
     private func returnToApp() {
@@ -152,6 +170,7 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
 
     /// Once the shown permission is granted, confirm briefly, then go away.
     private func statusChanged() {
+        reopenIfNeeded()
         guard manager.status(for: model.permission) == .granted else {
             closeWork?.cancel()
             closeWork = nil
@@ -161,6 +180,22 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
         let work = DispatchWorkItem { [weak self] in self?.close() }
         closeWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+    }
+
+    /// The grant is in, but only a fresh launch can tell whether it's enough.
+    /// Leaves a moment to read why the app is about to disappear.
+    private func reopenIfNeeded() {
+        guard model.permission.usesOverrideList, manager.needsFullControl, manager.relaunchAvailable,
+              manager.fullControlIssue == .relaunchNeeded
+        else {
+            reopenWork?.cancel()
+            reopenWork = nil
+            return
+        }
+        guard reopenWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in self?.manager.quitAndReopen() }
+        reopenWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
     }
 
     // MARK: NSWindowDelegate
@@ -173,10 +208,7 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
     }
 
     public func windowWillClose(_ notification: Notification) {
-        closeWork?.cancel()
-        dockTimer?.invalidate()
-        statusObserver = nil
-        if Self.current === self { Self.current = nil }
+        tearDown()
     }
 
     // MARK: Placement
@@ -189,22 +221,22 @@ public final class ManualAddHelper: NSObject, NSWindowDelegate {
                                      y: visible.midY - size.height / 2))
     }
 
-    /// System Settings opens asynchronously (and may already be open), so poll
-    /// briefly for its window and dock beside it once found.
+    /// System Settings opens asynchronously (over 5 s from cold, measured), or
+    /// may already be open, so poll for its window and dock beside it once found.
     private func startDocking() {
         dockTimer?.invalidate()
         guard !userMovedPanel else { return }
         dockAttempts = 0
         // Target/selector timer: fires on the main run loop, so no Sendable
         // closure capturing self. The timer retains self only until it's
-        // invalidated (docked, 20 attempts, user move, or close).
+        // invalidated (docked, 20 s, user move, or close).
         dockTimer = Timer.scheduledTimer(timeInterval: 0.25, target: self,
                                          selector: #selector(dockTick), userInfo: nil, repeats: true)
     }
 
     @objc private func dockTick() {
         dockAttempts += 1
-        guard !userMovedPanel, dockAttempts <= 20 else { dockTimer?.invalidate(); return }
+        guard !userMovedPanel, dockAttempts <= 80 else { dockTimer?.invalidate(); return }
         guard let settings = Self.systemSettingsFrame() else { return }
         let screen = NSScreen.screens.first { $0.frame.intersects(settings) } ?? NSScreen.main
         guard let visible = screen?.visibleFrame else { return }
@@ -288,14 +320,30 @@ extension ManualAddHelper {
                 if isGranted {
                     grantedView
                 } else {
-                    DragToAuthorizeView(manager: manager, permission: model.permission,
-                                        appURL: model.appURL, appName: model.appName)
-                        .id(model.permission) // fresh pulse/state per permission
+                    VStack(alignment: .leading, spacing: 0) {
+                        DragToAuthorizeView(manager: manager, permission: model.permission,
+                                            appURL: model.appURL, appName: model.appName)
+                            .id(model.permission) // fresh pulse/state per permission
+                        if model.permission.mayRequireRelaunch, manager.relaunchAvailable { relaunchRow }
+                    }
                 }
             }
             .padding(.top, PPDesign.s8) // clear the transparent title bar's close button
             .permissionPilotTint(model.tint)
             .wholePointHeight()
+        }
+
+        /// These grants show up only after a relaunch, and the setup window that
+        /// also offers one is out of the way while the helper is up.
+        private var relaunchRow: some View {
+            HStack {
+                Text(ppLocalized("helper.alreadyOn"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button(ppLocalized("relaunch.button")) { manager.quitAndReopen() }
+                    .controlSize(.small)
+            }
+            .padding([.horizontal, .bottom], PPDesign.s20)
         }
 
         private var grantedView: some View {

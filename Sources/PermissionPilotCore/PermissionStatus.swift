@@ -32,15 +32,15 @@ public enum FullControlIssue: Sendable {
 public enum PermissionDecision {
     /// What stands between a trusted app and full control (macOS 27.3+). macOS
     /// reports posting access only after a relaunch, so right after a grant the
-    /// two choices look the same; only a launch that starts out trusted proves
-    /// the user allowed chosen apps only.
+    /// two choices look the same; only an app trusted without a break since it
+    /// launched proves the user allowed chosen apps only.
     static func fullControlIssue(
         trusted: Bool,
         status: PermissionStatus,
-        trustedAtLaunch: Bool
+        trustedSinceLaunch: Bool
     ) -> FullControlIssue? {
         guard trusted, status != .granted else { return nil }
-        return trustedAtLaunch ? .chosenAppsOnly : .relaunchNeeded
+        return trustedSinceLaunch ? .chosenAppsOnly : .relaunchNeeded
     }
 
     /// Accessibility status from the two trust checks. `canPostEvents` only

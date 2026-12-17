@@ -6,6 +6,7 @@
 "state.unavailable" = "Status unavailable";
 "state.comingSoon" = "Coming soon";
 "action.enable" = "Enable";
+"action.fix" = "Fix";
 "action.enable.named" = "Enable %@";
 "action.openSettings" = "Open System Settings";
 "action.revealInFinder" = "Reveal in Finder";
@@ -59,16 +60,30 @@
 "drag.deepLink.hint" = "Then switch %1$@ on in the %2$@ list.";
 
 /* MARK: System & App Protection Override (macOS 27.3+) — button names as macOS shows them */
-"override.step.add" = "Click + under the list and choose %@:";
-"override.step.full" = "Choose Override System Protections, not Choose Apps. Click OK on each item, then Allow, and enter your password.";
-"override.step.any" = "Choose Override System Protections, or Choose Apps to allow only some.";
-"override.footer" = "Already in the list? Click ⓘ next to %@ and turn on Control Your Entire Mac and All Apps.";
-"override.subtitle.limited" = "One more change, so %@ can do its job.";
+"override.mac.recent" = "Recently Requested";
+"override.mac.override" = "Override System Protections";
+"override.mac.chooseApps" = "Choose Apps";
+"override.add.title" = "Allow %@ in System Settings";
+"override.add.subtitle" = "macOS calls this System & App Protection Override.";
+"override.add.plus" = "Click + under the list, then %@:";
+"override.add.plus.note" = "Not in the menu? Click Choose App… and pick %@ in Applications.";
+"override.add.full" = "Click Override System Protections:";
+"override.add.full.note" = "macOS highlights Choose Apps, but %@ can’t work with that.";
+"override.add.any" = "Click Override System Protections, or Choose Apps to allow only some.";
+"override.add.approve" = "Click OK on each item, then Allow, and enter your password.";
+"override.add.approve.note" = "%@ then reopens by itself.";
+"override.reopen.title" = "Almost done";
+"override.reopen.auto" = "%@ is reopening to finish…";
+"override.reopen.now" = "Reopen Now";
+"override.remove.title" = "Choose Apps isn’t enough";
+"override.remove.subtitle" = "%@ has to work across your whole Mac. Remove it from the list, then add it again.";
+"override.remove.step" = "Click %@ in the list, then click −:";
+"override.remove.note" = "The next step appears here once it’s removed.";
 "override.relaunch" = "Almost done. Quit and reopen %@ to finish.";
-"override.limited" = "%@ is limited to certain apps, which isn’t enough. Click ⓘ next to it and turn on Control Your Entire Mac and All Apps.";
-"override.limited.relaunch" = "Already on? Quit and reopen %@.";
+"override.limited" = "Choose Apps was picked, so %@ can’t work yet. Click Fix to change it.";
 
 /* MARK: Manual-add helper panel */
 "helper.windowTitle" = "Set up %@";
 "helper.granted" = "%1$@ has %2$@ — you’re all set.";
+"helper.alreadyOn" = "Switched it on already?";
 "helper.returnToApp" = "Back to %@";

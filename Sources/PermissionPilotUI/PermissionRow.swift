@@ -36,6 +36,8 @@ public struct PermissionRow: View {
         }
         return reasonOverride ?? info.reason
     }
+    /// Allowed, but for chosen apps only: not a first "Enable" any more.
+    private var needsFix: Bool { permission == .accessibility && manager.fullControlIssue == .chosenAppsOnly }
     private var status: PermissionStatus { manager.status(for: permission) }
     private var isGranted: Bool { status == .granted }
     private var isComingSoon: Bool { !permission.isImplemented }
@@ -49,7 +51,7 @@ public struct PermissionRow: View {
                     .foregroundStyle(.primary)
                 Text(reason)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(needsFix ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: PPDesign.s12)
@@ -117,7 +119,7 @@ public struct PermissionRow: View {
             // Manual-add panes get the floating helper (see enable()); the
             // rest get the adaptive popover — a "request access" guide for
             // Camera/Mic, a deep-link guide for Automation/Local Network.
-            Button(ppLocalized("action.enable"), action: enable)
+            Button(ppLocalized(needsFix ? "action.fix" : "action.enable"), action: enable)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
                 .applyingPermissionPilotTint(tint)
@@ -143,6 +145,15 @@ public struct PermissionRow: View {
         case .granted:                  return ppLocalized("state.granted")
         case .denied, .notDetermined:   return ppLocalized("state.notEnabled")
         case .unknown:                  return ppLocalized("state.unavailable")
+        }
+    }
+}
+
+extension FullControlIssue {
+    func message(appName: String) -> String {
+        switch self {
+        case .relaunchNeeded: return ppFormat("override.relaunch", appName)
+        case .chosenAppsOnly: return ppFormat("override.limited", appName)
         }
     }
 }

@@ -8,14 +8,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - **macOS 27.3: System & App Protection Override.** macOS 27.3 moved ordinary
-  apps out of the Accessibility list. The helper now shows the new steps (+,
-  then how much to allow) instead of a switch and a drag icon that don't work
-  there. Earlier macOS versions keep the old steps.
+  apps out of the Accessibility list into one with no prompt, no switch and no
+  drag and drop. The helper has a new guide for it that shows one stage at a
+  time, with pictures of the buttons to click, and moves on by itself. Earlier
+  macOS versions keep the old steps.
+- The app is now listed under **+ → Recently Requested** there, also when it's
+  sandboxed, so the user doesn't have to look for it.
 - `PermissionManager(needsFullControl: true)` for apps that control the whole
   Mac, e.g. with an event tap. On macOS 27.3+, "Choose Apps" makes
   `AXIsProcessTrusted()` true although the tap receives nothing; Accessibility
   now counts as granted only with "Override System Protections", and the UI says
-  what to change (`fullControlIssue`). Off by default.
+  what to change (`fullControlIssue`). macOS confirms a grant only to a freshly
+  launched app, so while the helper is open **the app reopens itself** after
+  one. Off by default.
+
+### Changed
+- The setup window steps aside while the helper is open, instead of covering
+  System Settings, and comes back afterwards. Reopened in the middle of setup,
+  it continues at the checklist, not at Welcome.
+- "Quit & Reopen" is offered only after the user was sent to allow a permission
+  that needs it, not from the start.
 
 ### Fixed
 - **Clicking the floating helper took the keyboard**, so typing anywhere only

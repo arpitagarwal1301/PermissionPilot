@@ -460,22 +460,51 @@ final class PermissionPilotTests: XCTestCase {
     func testRightAfterAGrantAsksForRelaunchNotAWarning() {
         typealias D = PermissionDecision
         // Just allowed: "Choose Apps" and full control look the same until relaunch.
-        XCTAssertEqual(D.fullControlIssue(trusted: true, status: .denied, trustedAtLaunch: false), .relaunchNeeded)
-        // Already trusted at launch and still not enough: chosen apps only.
-        XCTAssertEqual(D.fullControlIssue(trusted: true, status: .denied, trustedAtLaunch: true), .chosenAppsOnly)
-        XCTAssertNil(D.fullControlIssue(trusted: true, status: .granted, trustedAtLaunch: true))
-        XCTAssertNil(D.fullControlIssue(trusted: false, status: .denied, trustedAtLaunch: true))
+        XCTAssertEqual(D.fullControlIssue(trusted: true, status: .denied, trustedSinceLaunch: false), .relaunchNeeded)
+        // Trusted ever since launch and still not enough: chosen apps only.
+        XCTAssertEqual(D.fullControlIssue(trusted: true, status: .denied, trustedSinceLaunch: true), .chosenAppsOnly)
+        XCTAssertNil(D.fullControlIssue(trusted: true, status: .granted, trustedSinceLaunch: true))
+        XCTAssertNil(D.fullControlIssue(trusted: false, status: .denied, trustedSinceLaunch: true))
     }
 
     @MainActor
-    func testFullControlIssueOffersRelaunch() {
+    func testRelaunchIsOfferedOnlyWhenItCanHelp() {
         func suggested(_ issue: FullControlIssue?) -> Bool {
             PermissionManager(required: [.accessibility], statuses: [.accessibility: .denied],
                               needsFullControl: true, fullControlIssue: issue).relaunchSuggested
         }
-        XCTAssertTrue(suggested(.chosenAppsOnly))
         XCTAssertTrue(suggested(.relaunchNeeded))
+        XCTAssertFalse(suggested(.chosenAppsOnly), "reopening doesn't fix Choose Apps")
         XCTAssertFalse(suggested(nil))
+    }
+
+    /// The setup window covered System Settings; it steps aside for the helper
+    /// and has to come back however the helper goes away.
+    @MainActor
+    func testSetupWindowStepsAsideForHelper() throws {
+        _ = NSApplication.shared
+        let manager = PermissionManager(required: [.inputMonitoring], statuses: [.inputMonitoring: .denied])
+        let presenter = OnboardingPresenter.present(
+            manager: manager, configuration: OnboardingConfiguration(appName: "Acme"))
+        defer { presenter.close() }
+        let window = try XCTUnwrap(NSApp.windows.first { !($0 is NSPanel) && $0.title == "Acme" })
+        XCTAssertTrue(window.isVisible)
+
+        ManualAddHelper.show(manager: manager, permission: .inputMonitoring, appName: "Acme")
+        XCTAssertFalse(window.isVisible)
+        ManualAddHelper.close()
+        XCTAssertTrue(window.isVisible)
+
+        // Closed with its own close button.
+        ManualAddHelper.show(manager: manager, permission: .inputMonitoring, appName: "Acme")
+        try XCTUnwrap(NSApp.windows.first { $0 is NSPanel && $0.title == "Set up Acme" && $0.isVisible }).performClose(nil)
+        XCTAssertTrue(window.isVisible)
+
+        // Closing setup closes the helper and doesn't bring the window back.
+        ManualAddHelper.show(manager: manager, permission: .inputMonitoring, appName: "Acme")
+        presenter.close()
+        XCTAssertFalse(ManualAddHelper.isShowing)
+        XCTAssertFalse(window.isVisible)
     }
 
     /// Windows are whole points. Content asking for e.g. 342.5 made AppKit resize

@@ -31,7 +31,12 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
     }
 
     private func show(manager: PermissionManager, configuration: OnboardingConfiguration) {
-        let root = OnboardingView(manager: manager, configuration: configuration) { [weak self] in
+        // Already under way (e.g. the app just reopened after a grant): go
+        // straight back to the checklist, not to Welcome.
+        let started = !manager.allRequiredGranted
+            && (manager.grantedCount() > 0 || manager.fullControlIssue != nil)
+        let root = OnboardingView(manager: manager, configuration: configuration,
+                                  initialStep: started ? .permissions : .welcome) { [weak self] in
             self?.handleFinish()
         }
         let hosting = NSHostingController(rootView: root)
@@ -51,13 +56,25 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
         window.setContentSize(NSSize(width: PPDesign.windowWidth, height: PPDesign.windowHeight))
         window.delegate = self
         window.center()
+        self.window = window
+
+        // Next to System Settings there's no room for both: while the helper is
+        // up, the wizard steps aside, and comes back when the helper is done.
+        ManualAddHelper.onVisibilityChange = { [weak self] showing in
+            if showing { self?.window?.orderOut(nil) } else { self?.front() }
+        }
+        // Reopened to find "Choose Apps" was picked: carry on where the user is.
+        if manager.fullControlIssue == .chosenAppsOnly, ManualAddHelper.isSettingsOpen {
+            ManualAddHelper.show(manager: manager, permission: .accessibility,
+                                 tint: configuration.tint, colorScheme: configuration.colorScheme)
+            return
+        }
         window.makeKeyAndOrderFront(nil)
         // Cooperative activation (macOS 14+) can deny activate() — e.g. right
         // after a quit-and-reopen handoff, when the requesting instance has
         // already exited. orderFrontRegardless() shows the wizard even then.
         window.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
-        self.window = window
     }
 
     private func handleFinish() {
@@ -80,6 +97,7 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
 
     /// Closes the wizard window and releases the presenter.
     public func close() {
+        ManualAddHelper.onVisibilityChange = nil
         ManualAddHelper.close()
         window?.delegate = nil
         window?.close()
@@ -92,6 +110,7 @@ public final class OnboardingPresenter: NSObject, NSWindowDelegate {
     // MARK: NSWindowDelegate
 
     public func windowWillClose(_ notification: Notification) {
+        ManualAddHelper.onVisibilityChange = nil
         ManualAddHelper.close()
         window = nil
         if OnboardingPresenter.active === self {

@@ -158,6 +158,12 @@ enum PermissionProbe {
         let firstThisLaunch = requestedThisLaunch.insert(permission).inserted
 
         switch permission {
+        case .accessibility where permission.usesOverrideList:
+            // macOS 27.3+: never prompts, so there's nothing to wait for.
+            if !AXIsProcessTrusted() { listAsRecentlyRequested() }
+            SystemSettingsLink.open(permission)
+            completion(accessibilityStatus())
+
         case .accessibility:
             // Prompts at most once per launch (and usually only once per app).
             let baseline = SystemPromptWatch.baseline()
@@ -201,6 +207,17 @@ enum PermissionProbe {
             SystemSettingsLink.open(permission)
             completion(status(for: permission))
         }
+    }
+
+    /// macOS 27.3+: lists the app under **+ → Recently Requested** in System &
+    /// App Protection Override, so the user doesn't have to look for it.
+    ///
+    /// Shows nothing itself. The Accessibility request can't do this for a
+    /// sandboxed app: the sandbox blocks its message to
+    /// `com.apple.universalaccessAuthWarn`, while this one goes through `tccd`
+    /// (both measured on 27.3, 26C62). macOS handles it once per launch.
+    static func listAsRecentlyRequested() {
+        _ = CGRequestPostEventAccess()
     }
 
     /// Returns `true` when the permission's **mandatory** Info.plist usage string is

@@ -8,7 +8,8 @@ import PermissionPilotCore
 /// - **Manual-add panes** (Accessibility, Screen Recording, Input Monitoring,
 ///   Full Disk Access): open the list — which also adds the app to it where
 ///   macOS allows — then switch it on; drag the app icon in, or use **+**, if
-///   it isn't listed.
+///   it isn't listed. Accessibility on macOS 27.3+ works differently and has
+///   its own guide, ``OverrideGuide``.
 /// - **Prompt-based** (Camera, Microphone): request access via the system prompt;
 ///   the app only appears in that list after it responds.
 ///
@@ -48,9 +49,15 @@ public struct DragToAuthorizeView: View {
     /// dragging is the fallback. Full Disk Access has no such API.
     private var listedByRequest: Bool { permission.supportsManualAdd && permission.canPromptInApp }
 
-    private var issue: FullControlIssue? { permission.usesOverrideList ? manager.fullControlIssue : nil }
-
     public var body: some View {
+        if permission.usesOverrideList {
+            OverrideGuide(manager: manager, appURL: appURL, appName: appName)
+        } else {
+            guide
+        }
+    }
+
+    private var guide: some View {
         VStack(alignment: .leading, spacing: PPDesign.s16) {
             VStack(alignment: .leading, spacing: PPDesign.s4) {
                 Text(ppFormat("drag.title", appName, permissionTitle))
@@ -62,9 +69,7 @@ public struct DragToAuthorizeView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if permission.usesOverrideList {
-                overrideSteps
-            } else if permission.supportsManualAdd {
+            if permission.supportsManualAdd {
                 manualAddSteps
             } else if permission.canPromptInApp {
                 promptSteps
@@ -72,25 +77,19 @@ public struct DragToAuthorizeView: View {
                 deepLinkSteps
             }
 
-            if issue == nil {   // its banner says it all
-                Divider()
+            Divider()
 
-                Label(footerNote, systemImage: "info.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Label(footerNote, systemImage: "info.circle")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(PPDesign.s20)
         .frame(width: 420)
     }
 
     private var subtitle: String {
-        if issue != nil {
-            return ppFormat("override.subtitle.limited", appName)
-        } else if permission.usesOverrideList {
-            return ppFormat("drag.subtitle.manualAdd", appName)
-        } else if listedByRequest {
+        if listedByRequest {
             return ppFormat("drag.subtitle.listed", appName)
         } else if permission.supportsManualAdd {
             return ppFormat("drag.subtitle.manualAdd", appName)
@@ -102,9 +101,7 @@ public struct DragToAuthorizeView: View {
     }
 
     private var footerNote: String {
-        if permission.usesOverrideList {
-            return ppFormat("override.footer", appName)
-        } else if listedByRequest {
+        if listedByRequest {
             return ppFormat("drag.footer.listed", appName)
         } else if permission.supportsManualAdd {
             return ppLocalized("drag.footer.manualAdd")
@@ -152,52 +149,6 @@ public struct DragToAuthorizeView: View {
                 Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
             }
         }
-    }
-
-    /// macOS 27.3+: no prompt, no switch, and the list ignores a dropped app —
-    /// the user adds it with + and picks how much it may control.
-    @ViewBuilder
-    private var overrideSteps: some View {
-        if let issue {
-            VStack(alignment: .leading, spacing: PPDesign.s8) {
-                Label(issue.message(appName: appName),
-                      systemImage: issue == .chosenAppsOnly ? "exclamationmark.triangle.fill" : "arrow.clockwise")
-                    .font(.subheadline.weight(.medium))
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: PPDesign.s8) {
-                    if issue == .chosenAppsOnly {
-                        Text(ppFormat("override.limited.relaunch", appName))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    if manager.relaunchAvailable {
-                        Button(ppLocalized("relaunch.button")) { manager.quitAndReopen() }
-                            .controlSize(.small)
-                    }
-                }
-            }
-            .padding(PPDesign.s12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.orange.opacity(0.16))
-            )
-            if issue == .chosenAppsOnly { openOverrideList }
-        } else {
-            stepRow(1, ppFormat("drag.step.openList", permissionTitle)) { openOverrideList }
-            stepRow(2, ppFormat("override.step.add", appName)) {
-                Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
-            }
-            stepRow(3, ppLocalized(manager.needsFullControl ? "override.step.full" : "override.step.any")) {
-                EmptyView()
-            }
-        }
-    }
-
-    private var openOverrideList: some View {
-        Button(ppLocalized("action.openSettings")) { manager.openSettings(for: permission) }
-            .buttonStyle(.borderedProminent)
-            .applyingPermissionPilotTint(tint)
     }
 
     @ViewBuilder
@@ -307,14 +258,5 @@ extension Bundle {
         (object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? (object(forInfoDictionaryKey: "CFBundleName") as? String)
             ?? ProcessInfo.processInfo.processName
-    }
-}
-
-extension FullControlIssue {
-    func message(appName: String) -> String {
-        switch self {
-        case .relaunchNeeded: return ppFormat("override.relaunch", appName)
-        case .chosenAppsOnly: return ppFormat("override.limited", appName)
-        }
     }
 }

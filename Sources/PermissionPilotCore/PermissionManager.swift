@@ -48,7 +48,9 @@ public final class PermissionManager: ObservableObject {
     /// needs yet, and why. ``status(for:)`` reports Accessibility as not granted
     /// meanwhile. `nil` when there's nothing to fix.
     @Published public private(set) var fullControlIssue: FullControlIssue?
-    private var trustedAtLaunch: Bool?
+    private var trustedSinceLaunch: Bool?
+    /// Permissions requested in this run; see ``relaunchSuggested``.
+    @Published private var requested: Set<Permission> = []
 
     private let infoOverrides: [Permission: PermissionInfo]
     private let pollInterval: TimeInterval
@@ -155,19 +157,24 @@ public final class PermissionManager: ObservableObject {
         allPermissions.contains { $0.mayRequireRelaunch && status(for: $0) == .granted }
     }
 
-    /// Whether a relaunch-requiring permission is still ungranted — its grant
-    /// only applies after quit & reopen (Input Monitoring; pre-Sequoia Screen
-    /// Recording), so the UI should surface a "Quit & Reopen" affordance.
+    /// Whether a relaunch may be all that's missing: the user was sent to allow a
+    /// permission whose grant only applies after quit & reopen (Input Monitoring;
+    /// pre-Sequoia Screen Recording), and it still reads as not granted. The UI
+    /// should surface a "Quit & Reopen" affordance then, not before.
     public var relaunchSuggested: Bool {
-        fullControlIssue != nil
-            || allPermissions.contains { $0.mayRequireRelaunch && status(for: $0) != .granted }
+        fullControlIssue == .relaunchNeeded || allPermissions.contains(where: relaunchPending)
     }
 
     /// Titles of permissions that may need a relaunch to take effect (ungranted).
     public var relaunchPendingTitles: [String] {
         allPermissions
-            .filter { $0.mayRequireRelaunch && status(for: $0) != .granted }
+            .filter(relaunchPending)
             .map { info(for: $0).title }
+    }
+
+    private func relaunchPending(_ permission: Permission) -> Bool {
+        permission.mayRequireRelaunch && status(for: permission) != .granted
+            && (isStatic || requested.contains(permission))
     }
 
     // MARK: Actions
@@ -182,11 +189,16 @@ public final class PermissionManager: ObservableObject {
         }
         if needsFullControl, let accessibility = updated[.accessibility] {
             let trusted = PermissionProbe.accessibilityStatus() == .granted
-            let atLaunch = trustedAtLaunch ?? trusted
-            trustedAtLaunch = atLaunch
+            let sinceLaunch = trusted && (trustedSinceLaunch ?? true)
+            trustedSinceLaunch = sinceLaunch
             let issue = PermissionDecision.fullControlIssue(
-                trusted: trusted, status: accessibility, trustedAtLaunch: atLaunch)
-            if issue != fullControlIssue { fullControlIssue = issue }
+                trusted: trusted, status: accessibility, trustedSinceLaunch: sinceLaunch)
+            if issue != fullControlIssue {
+                // Limited access was removed, to be added again with full
+                // control: put the app back under + → Recently Requested.
+                if issue == nil, accessibility != .granted { PermissionProbe.listAsRecentlyRequested() }
+                fullControlIssue = issue
+            }
         }
         if updated != statuses {
             statuses = updated
@@ -216,6 +228,7 @@ public final class PermissionManager: ObservableObject {
     /// opens the System Settings deep-link — then refreshes status.
     public func request(_ permission: Permission) {
         guard !isStatic else { return }
+        requested.insert(permission)
         PermissionProbe.request(permission, promptEvents: { [weak self] showing in
             guard let self else { return }
             if showing {
