@@ -200,8 +200,22 @@ extension Permission {
         return false
     }
 
+    /// macOS 27.3 took drag and drop out of the privacy lists, so an app can only
+    /// be added with **+**.
+    package static var listsAcceptDrag: Bool {
+        if #available(macOS 27.3, *) { return false }
+        return true
+    }
+
+    /// Whether the link to this permission's list opens the list itself. On macOS
+    /// 27.3 the one to Full Disk Access stops at Privacy & Security.
+    package var linkOpensList: Bool {
+        if #available(macOS 27.3, *) { return self != .fullDiskAccess }
+        return true
+    }
+
     /// Whether the user can add this app to the permission's list **manually**
-    /// (the System Settings pane has a `+` / accepts a dragged app). True for
+    /// (the System Settings pane has a `+`, or accepts a dragged app). True for
     /// Accessibility, Screen Recording, Input Monitoring, and Full Disk Access —
     /// these are where an app may need to be added before it can be toggled on.
     ///

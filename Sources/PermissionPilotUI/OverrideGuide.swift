@@ -143,7 +143,7 @@ struct OverrideGuide: View {
         scene {
             VStack(alignment: .leading, spacing: PPDesign.s12) {
                 placeholderRow(150)
-                click(1, "override.add.plus") { listButtons(marked: "plus") }
+                click(1, "override.add.plus") { ListButtons(marked: "plus", accent: accent) }
                 Divider()
                 click(2, "override.add.pick") { appRow.macControl(Color.primary.opacity(0.14)).marked(accent) }
             }
@@ -293,7 +293,7 @@ struct OverrideGuide: View {
             VStack(alignment: .leading, spacing: PPDesign.s12) {
                 click(1, "override.remove.select") { appRow.macControl(Color.blue.opacity(0.5)).marked(accent) }
                 Divider()
-                click(2, "override.remove.minus") { listButtons(marked: "minus") }
+                click(2, "override.remove.minus") { ListButtons(marked: "minus", accent: accent) }
                 Divider()
                 click(3, "override.remove.password") {
                     Image(systemName: "lock.fill").frame(width: 32, height: 32)
@@ -399,19 +399,25 @@ struct OverrideGuide: View {
     }
 
     private func openSettings() { manager.openSettings(for: .accessibility) }
+}
 
-    /// The list's "+" and "−", one of them the one to click.
-    private func listButtons(marked name: String) -> some View {
+/// A privacy list's "+" and "−", one of them the one to click.
+struct ListButtons: View {
+    let marked: String
+    let accent: Color
+
+    var body: some View {
         HStack(spacing: PPDesign.s8) {
             ForEach(["plus", "minus"], id: \.self) { symbol in
                 let image = Image(systemName: symbol).font(.title3.weight(.bold)).frame(width: 32, height: 32)
-                if symbol == name {
+                if symbol == marked {
                     image.macControl(Color.primary.opacity(0.2)).marked(accent)
                 } else {
                     image.foregroundStyle(.tertiary)
                 }
             }
         }
+        .accessibilityHidden(true)
     }
 }
 

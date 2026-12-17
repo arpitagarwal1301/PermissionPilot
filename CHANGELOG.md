@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **macOS 27.3: the helper still asked to drag the app in** for Screen Recording,
+  Input Monitoring and Full Disk Access. The lists no longer take a dropped app
+  there, so it now shows the **+** button instead. Earlier macOS versions keep
+  the drag.
+- macOS 27.3: the link to Full Disk Access stops at Privacy & Security, so the
+  helper now says to click Full Disk Access there.
+
 ## [0.3.2] - 2026-12-17
 
 ### Added
