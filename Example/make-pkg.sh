@@ -42,7 +42,7 @@ rm -f "$PKG"
 pkgbuild --root "$STAGING" \
   --install-location /Applications \
   --identifier com.permissionpilot.demo.pkg \
-  --version 0.3.2 \
+  --version 0.3.3 \
   "$PKG" >/dev/null
 
 echo "✓ Built: $PKG"
