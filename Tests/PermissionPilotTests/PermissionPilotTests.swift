@@ -498,6 +498,13 @@ final class PermissionPilotTests: XCTestCase {
         XCTAssertEqual(HelperButtonStyle.textColor(on: NSColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1)), .white)
     }
 
+    /// macOS 27.3 has no drag and drop in any privacy list, not only Accessibility.
+    func testNoDragOnceListsOnlyHavePlus() {
+        XCTAssertEqual(Permission.listsAcceptDrag, !Permission.accessibility.usesOverrideList)
+        XCTAssertEqual(Permission.fullDiskAccess.linkOpensList, Permission.listsAcceptDrag)
+        XCTAssertTrue(Permission.screenRecording.linkOpensList && Permission.inputMonitoring.linkOpensList)
+    }
+
     func testShortcutIsShownAsSeparateKeys() {
         func caps(_ keys: String) -> [String] { OnboardingConfiguration.Shortcut(keys: keys, title: "").keyCaps }
         XCTAssertEqual(caps("⇧⌘L"), ["⇧", "⌘", "L"])

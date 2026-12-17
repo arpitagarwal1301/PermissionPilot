@@ -52,6 +52,9 @@
 "drag.subtitle.listed" = "%@ is added to the list for you — just switch it on.";
 "drag.step.switchOn" = "Switch %1$@ on in the %2$@ list:";
 "drag.step.dragFallback" = "Not in the list? Drag %@ in — or click + there and pick it:";
+"drag.step.findList" = "Open System Settings, then click %@:";
+"drag.step.plus" = "Click + under the list and pick %@:";
+"drag.step.plusFallback" = "Not in the list? Click + right under it and pick %@:";
 "drag.systemPrompt" = "macOS is asking too — click “Open System Settings” in its prompt, then switch %@ on.";
 "drag.footer.listed" = "On but still not working (e.g. after an update)? Remove %@ with −, then add it again.";
 "drag.zone.label" = "↗ Drag me into the list";

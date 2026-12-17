@@ -8,8 +8,8 @@ import PermissionPilotCore
 /// - **Manual-add panes** (Accessibility, Screen Recording, Input Monitoring,
 ///   Full Disk Access): open the list — which also adds the app to it where
 ///   macOS allows — then switch it on; drag the app icon in, or use **+**, if
-///   it isn't listed. Accessibility on macOS 27.3+ works differently and has
-///   its own guide, ``OverrideGuide``.
+///   it isn't listed. macOS 27.3+ only has **+**. Accessibility works differently
+///   there and has its own guide, ``OverrideGuide``.
 /// - **Prompt-based** (Camera, Microphone): request access via the system prompt;
 ///   the app only appears in that list after it responds.
 ///
@@ -133,7 +133,8 @@ public struct DragToAuthorizeView: View {
         }
         stepRow(1, listedByRequest
                     ? ppFormat("drag.step.switchOn", appName, permissionTitle)
-                    : ppFormat("drag.step.openList", permissionTitle)) {
+                    : ppFormat(permission.linkOpensList ? "drag.step.openList" : "drag.step.findList",
+                               permissionTitle)) {
             // request() registers the app in the list (Accessibility, Screen
             // Recording, Input Monitoring) so the user only flips a switch, and
             // opens the pane unless macOS' first-time prompt does it instead.
@@ -143,11 +144,17 @@ public struct DragToAuthorizeView: View {
                 .buttonStyle(HelperButtonStyle(tint: tint))
                 .disabled(manager.systemPromptShowing == permission)
         }
-        stepRow(2, ppFormat(listedByRequest ? "drag.step.dragFallback" : "drag.step.drag", appName)) {
-            HStack(alignment: .center, spacing: PPDesign.s16) {
-                dragZone
-                Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
-                    .buttonStyle(HelperButtonStyle(isPrimary: false))
+        if Permission.listsAcceptDrag {
+            stepRow(2, ppFormat(listedByRequest ? "drag.step.dragFallback" : "drag.step.drag", appName)) {
+                HStack(alignment: .center, spacing: PPDesign.s16) {
+                    dragZone
+                    Button(ppLocalized("action.revealInFinder")) { FinderReveal.reveal(appURL) }
+                        .buttonStyle(HelperButtonStyle(isPrimary: false))
+                }
+            }
+        } else {
+            stepRow(2, ppFormat(listedByRequest ? "drag.step.plusFallback" : "drag.step.plus", appName)) {
+                ListButtons(marked: "plus", accent: tint ?? .accentColor)
             }
         }
     }
