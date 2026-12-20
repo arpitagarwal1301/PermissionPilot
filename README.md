@@ -133,13 +133,22 @@ config.tint             = .indigo // accent; icon and per-permission reasons too
 > wizard entirely and drop `PermissionsView(manager:)` / `PermissionChecklist(manager:)`
 > straight into your views.
 
-<details>
-<summary><b>macOS 27.3: apps that control the whole Mac</b></summary>
+## macOS 27.3 permissions changes
 
-Nothing to do for ordinary permissions: on macOS 27.3 the helper adapts by
-itself (guide for the new override list, **+** instead of drag for Screen
-Recording, Input Monitoring and Full Disk Access). This section is only for apps
-that need *full* control of the Mac.
+macOS 27.3 changed two things that break first-run permission flows:
+
+- **Accessibility** — ordinary apps moved out of the Accessibility list into a
+  *System & App Protection Override* list with no prompt, no switch and no
+  drag-and-drop. Apps that need full control of the Mac see a long red warning
+  first.
+- **Screen Recording, Input Monitoring, Full Disk Access** — their lists no
+  longer accept a dragged app, so the helper shows **+** instead.
+
+PermissionPilot 0.3.3 handles both by itself; earlier macOS versions keep the old
+steps.
+
+<details>
+<summary><b>For apps that need full control of the Mac</b></summary>
 
 With an event tap, or if you post events to any app, pass `needsFullControl`.
 Since macOS 27.3 the user can allow Accessibility for a few chosen apps only,
@@ -289,7 +298,8 @@ Ordinary apps moved out of the Accessibility list into a *System & App Protectio
 Override* list with no prompt, no switch and no drag and drop, and Screen
 Recording, Input Monitoring and Full Disk Access lists no longer take a dropped
 app. PermissionPilot 0.3.2 and 0.3.3 guide the user through both; earlier macOS
-versions keep the old steps. Details in the [changelog](CHANGELOG.md).
+versions keep the old steps. Details in [macOS 27.3 permissions changes](#macos-273-permissions-changes)
+and the [changelog](CHANGELOG.md).
 
 **Does it work in sandboxed or Mac App Store apps?**
 The engine and detection do; some permissions are Apple-restricted when
